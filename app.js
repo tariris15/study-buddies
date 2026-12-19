@@ -49,6 +49,7 @@
     viewDay: L.dayStart(Date.now()),
     chartDays: 7,
     choice: null,          // { taskId, minutes } chosen by the user
+    cdChoice: null,        // countdown length in minutes chosen by the user
     editingId: null,
     cheerUntil: 0,
     undoFn: null,
@@ -80,7 +81,9 @@
    'calMonth', 'calHead', 'calBody', 'detailTitle', 'detailList', 'detailEmpty', 'logOnDay',
    'examForm', 'examName', 'examDate', 'examMsg', 'examList', 'examEmpty', 'examCount', 'calMonthSel', 'calYearInput', 'calGo',
    'dayDialog', 'dlgPrev', 'dlgNext', 'dlgClose', 'dlgKicker', 'dlgTitle', 'dlgSummary', 'dlgExamsBox', 'dlgExams',
-   'dlgReviewsBox', 'dlgReviews', 'dlgStudiedBox', 'dlgStudied', 'dlgEmpty', 'dlgForm', 'dlgTopic'
+   'dlgReviewsBox', 'dlgReviews', 'dlgStudiedBox', 'dlgStudied', 'dlgEmpty', 'dlgForm', 'dlgTopic',
+   'kindSwitch', 'cdDurations', 'cdHours', 'cdMins', 'cdCustom', 'finished', 'finishedText', 'newCdBtn',
+   'autoBreakBtn', 'breaksNext', 'hourPips', 'breakActions', 'shortBreakBtn', 'longBreakBtn'
   ].forEach(function (id) { el[id] = $(id); });
 
   var ICON_EDIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -149,16 +152,33 @@
 
   function cheer(now) { ui.cheerUntil = now + 4000; }
 
-  function handleTimerEvent(ev, now) {
-    var recent = now - ev.at < 60000; // don't celebrate a round that ended while the app was closed
+  function breakWords(kind) { return kind === 'long' ? '20 minute long break' : '10 minute break'; }
+
+  function eventText(ev) {
     if (ev.type === 'study-end') {
-      if (recent) { chime('end'); cheer(now); }
       var t = L.findTask(state, ev.taskId);
-      announce('Time\u2019s up' + (t ? ' for ' + t.title : '') + '.');
-    } else if (ev.type === 'break-end') {
-      if (recent) chime('break');
-      announce('Break is over.');
+      return 'Time\u2019s up' + (t ? ' for ' + t.title : '') + '.' + (ev.breakKind ? ' A ' + breakWords(ev.breakKind) + ' has started.' : '');
     }
+    if (ev.type === 'break-start') {
+      return 'Time for a ' + breakWords(ev.kind) + '. Your ' + (ev.timerKind === 'countdown' ? 'countdown' : 'pomodoro') + ' will continue afterwards.';
+    }
+    if (ev.type === 'break-end') return ev.resumed ? 'Break is over. Back to studying.' : 'Break is over.';
+    if (ev.type === 'countdown-end') return 'Countdown finished. ' + L.formatDuration(ev.ms) + ' added to your total study time.';
+    return '';
+  }
+
+  function handleTimerEvent(ev, now) {
+    // several things can happen at once after the app was closed: one sound, one message
+    var list = ev.all || [ev];
+    var lastRecent = null;
+    list.forEach(function (e) {
+      if (now - e.at >= 60000) return; // don't celebrate what happened while the app was closed
+      lastRecent = e;
+      if (e.type === 'study-end' || e.type === 'countdown-end') cheer(now);
+    });
+    if (lastRecent) chime(lastRecent.type === 'study-end' || lastRecent.type === 'countdown-end' ? 'end' : 'break');
+    var text = eventText(ev);
+    if (text) announce(text);
   }
 
   /* ---------------- derived helpers ---------------- */
@@ -181,11 +201,27 @@
   }
 
   function timerMode() {
-    if (state.prompt) return 'prompt';
     var t = state.timer;
-    if (!t) return 'idle';
-    if (t.mode === 'break') return 'break';
-    return t.pausedAt != null ? 'paused' : 'running';
+    if (t) return t.mode === 'break' ? 'break' : (t.pausedAt != null ? 'paused' : 'running');
+    if (state.finished) return 'finished';
+    if (state.prompt) return 'prompt';
+    return 'idle';
+  }
+
+  function timerKind(mode) {
+    var st = L.studyTimer(state);
+    if (st) return st.kind;
+    if (mode === 'finished') return 'countdown';
+    if (mode === 'prompt') return 'pomodoro';
+    return state.settings.timerKind;
+  }
+
+  function cdMinutes() { return ui.cdChoice || state.settings.countdownMin; }
+
+  function taskName(id) {
+    if (id === L.GENERAL_ID) return 'General study';
+    var t = L.findTask(state, id);
+    return t ? t.title : 'Untitled';
   }
 
   /* ---------------- render: scene + timer ---------------- */
@@ -220,40 +256,65 @@
       setText(el.stageText, STATE_TEXT[vis]);
     }
     var mode = timerMode();
+    var kind = timerKind(mode);
     var t = state.timer;
+    var st = L.studyTimer(state);
     var sel = selectedTask();
     var p = state.prompt;
+    var fin = state.finished;
     el.timerBlock.setAttribute('data-mode', mode);
+    el.timerBlock.setAttribute('data-kind', kind);
 
-    var taskForTimer = t ? L.findTask(state, t.taskId) : (p ? L.findTask(state, p.taskId) : sel);
-    var digits, meta, status, progress = 0;
-    if (t) {
-      var remaining = L.remainingMs(t, now);
-      digits = L.formatClock(remaining);
+    var digits, meta, status, taskLine, progress = 0;
+    if (t && t.mode === 'break') {
+      digits = L.formatClock(L.remainingMs(t, now));
       progress = L.elapsedMs(t, now) / t.durationMs;
-      if (t.mode === 'break') {
-        status = 'Break time';
-        meta = 'Short break \u00B7 doesn\u2019t count as study';
+      status = t.kind === 'long' ? 'Long break' : 'Break time';
+      meta = (t.kind === 'long' ? '20 min long break' : '10 min break') + ' \u00B7 ' +
+        (st ? (st.kind === 'countdown' ? 'then your countdown continues' : 'then pomodoro ' + st.round + ' continues') : 'doesn\u2019t count as study');
+      taskLine = st ? taskName(st.taskId) : (p ? taskName(p.taskId) : 'Break');
+    } else if (st) {
+      var paused = st.pausedAt != null;
+      digits = L.formatClock(L.remainingMs(st, now));
+      status = paused ? 'Paused' : 'Studying';
+      if (st.kind === 'countdown') {
+        var studied = L.countdownStudied(st, now);
+        progress = studied / st.planMs;
+        meta = 'Countdown \u00B7 ' + L.formatDuration(studied) + ' of ' + L.formatDuration(st.planMs) + ' studied' + (paused ? ' \u00B7 paused' : '');
       } else {
-        status = t.pausedAt != null ? 'Paused' : 'Studying';
-        meta = 'Pomodoro ' + t.round + ' \u00B7 ' + L.formatDuration(t.durationMs) + (t.pausedAt != null ? ' \u00B7 paused' : '');
+        progress = L.elapsedMs(st, now) / st.durationMs;
+        meta = 'Pomodoro ' + st.round + ' \u00B7 ' + L.formatDuration(st.durationMs) + (paused ? ' \u00B7 paused' : '');
       }
+      taskLine = taskName(st.taskId);
+    } else if (fin) {
+      digits = '00:00';
+      status = 'Countdown finished!';
+      meta = L.formatDuration(fin.studiedMs) + ' added to your total study time';
+      taskLine = 'Study session complete';
+      progress = 1;
     } else if (p) {
       digits = '00:00';
       status = 'Time\u2019s up!';
       meta = 'Pomodoro ' + (p.round - 1) + ' finished';
+      taskLine = taskName(p.taskId);
       progress = 1;
+    } else if (kind === 'countdown') {
+      digits = L.formatClock(cdMinutes() * L.MINUTE);
+      status = 'Ready to study';
+      meta = 'Countdown for your study session';
+      taskLine = sel ? sel.title : 'General study';
     } else {
       digits = sel ? L.formatClock(currentMinutes() * L.MINUTE) : '--:--';
       status = sel ? 'Ready to study' : 'Add a task to begin';
       meta = sel ? 'Pomodoro ' + (sel.pomodoros + 1) : 'Your buddies are waiting';
+      taskLine = sel ? sel.title : 'No task selected';
     }
     if (vis === 'cheer') status = 'Well done!';
 
     setText(el.sceneStatus, status);
     setText(el.timerDigits, digits);
     setText(el.timerMeta, meta);
-    setText(el.timerTask, taskForTimer ? taskForTimer.title : (t && t.mode === 'break' ? 'Break' : 'No task selected'));
+    setText(el.timerTask, taskLine);
     el.timerDigits.setAttribute('aria-label', (t ? 'Time left ' : 'Length ') + digits);
 
     var fill = el.stage.querySelector('.progress-fill');
@@ -272,8 +333,9 @@
 
     // tab title
     var title;
-    if (t && t.mode === 'study') title = (t.pausedAt != null ? '\u23F8 ' : '') + digits + ' \u00B7 ' + (taskForTimer ? taskForTimer.title : APP_NAME);
-    else if (t) title = digits + ' \u00B7 Break';
+    if (t && t.mode === 'study') title = (t.pausedAt != null ? '\u23F8 ' : '') + digits + ' \u00B7 ' + taskLine;
+    else if (t) title = digits + ' \u00B7 ' + (t.kind === 'long' ? 'Long break' : 'Break');
+    else if (fin) title = 'Countdown finished! \u00B7 ' + APP_NAME;
     else if (p) title = 'Time\u2019s up! \u00B7 ' + APP_NAME;
     else title = APP_NAME + ' \u00B7 Pomodoro';
     if (document.title !== title) document.title = title;
@@ -282,35 +344,50 @@
     var word = '', clock = '';
     if (t && t.mode === 'study') { word = t.pausedAt != null ? 'Paused' : ''; clock = digits; }
     else if (t) { word = 'Break'; clock = digits; }
+    else if (fin) { word = 'Finished'; }
     else if (p) { word = 'Time\u2019s up'; }
     var pillKey = word + '|' + clock;
     if (ui.pillKey !== pillKey) {
       ui.pillKey = pillKey;
       el.tabTimer.hidden = !(word || clock);
-      el.tabTimer.className = 'tab-pill' + (t && t.pausedAt != null ? ' paused' : '') + (t && t.mode === 'break' ? ' on-break' : '') + (p && !t ? ' due' : '');
+      el.tabTimer.className = 'tab-pill' + (t && t.pausedAt != null ? ' paused' : '') + (t && t.mode === 'break' ? ' on-break' : '') + ((p || fin) && !t ? ' due' : '');
       el.tabTimer.replaceChildren.apply(el.tabTimer, [
         word ? h('span', { class: clock ? 'pill-word' : null, text: word + (clock ? ' ' : '') }) : null,
         clock ? document.createTextNode(clock) : null
       ].filter(Boolean));
     }
 
-    renderControls(mode, sel, p);
+    renderControls(mode, kind, sel, p);
+    renderBreaks(now, mode);
   }
 
   var lastMode = null;
-  function renderControls(mode, sel, p) {
+  function renderControls(mode, kind, sel, p) {
     var t = state.timer;
-    el.durations.hidden = mode !== 'idle';
+    var st = L.studyTimer(state);
+    var studying = mode === 'running' || mode === 'paused';
+    var canSwitch = mode === 'idle' || mode === 'prompt' || mode === 'finished';
+    Array.prototype.forEach.call(el.kindSwitch.querySelectorAll('button'), function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-kind') === kind));
+      b.disabled = !canSwitch;
+    });
+    el.durations.hidden = !(mode === 'idle' && kind === 'pomodoro');
+    el.cdDurations.hidden = !(mode === 'idle' && kind === 'countdown');
     el.startBtn.hidden = mode !== 'idle';
-    el.doneBtn.hidden = !(mode === 'running' || mode === 'paused');
-    el.pauseBtn.hidden = !(mode === 'running' || mode === 'paused');
-    el.stopBtn.hidden = !(mode === 'running' || mode === 'paused');
+    var realTask = st && st.taskId !== L.GENERAL_ID && L.findTask(state, st.taskId);
+    el.doneBtn.hidden = !(studying && realTask);
+    el.pauseBtn.hidden = !studying;
+    el.stopBtn.hidden = !(studying || (mode === 'break' && st));
+    setText(el.stopBtn, st && st.kind === 'countdown' ? 'Finish countdown' : 'Stop round');
     el.endBreakBtn.hidden = mode !== 'break';
-    el.prompt.hidden = mode !== 'prompt';
+    setText(el.endBreakBtn, st ? 'Back to studying' : 'End break');
+    el.prompt.hidden = !(p && (mode === 'prompt' || mode === 'break'));
+    el.breakBtn.hidden = mode === 'break';
+    el.finished.hidden = mode !== 'finished';
     setText(el.pauseBtn, mode === 'paused' ? 'Resume' : 'Pause');
     el.pauseBtn.classList.toggle('primary', mode === 'paused');
 
-    if (mode === 'idle') {
+    if (mode === 'idle' && kind === 'pomodoro') {
       el.startBtn.disabled = !sel;
       setText(el.startBtn, sel ? 'Start pomodoro ' + (sel.pomodoros + 1) : 'Add a task to start');
       var m = currentMinutes();
@@ -323,23 +400,76 @@
       el.customMin.parentNode.classList.toggle('active', !preset);
       if (document.activeElement !== el.customMin) el.customMin.value = preset ? '' : String(m);
     }
-    if (mode === 'prompt' && p) {
+    if (mode === 'idle' && kind === 'countdown') {
+      var cm = cdMinutes();
+      el.startBtn.disabled = false;
+      setText(el.startBtn, 'Start countdown \u00B7 ' + L.formatDuration(cm * L.MINUTE));
+      var cdPreset = L.COUNTDOWN_PRESETS.indexOf(cm) >= 0;
+      Array.prototype.forEach.call(el.cdDurations.querySelectorAll('.chip'), function (c) {
+        c.setAttribute('aria-pressed', String(Number(c.getAttribute('data-cd')) === cm));
+      });
+      el.cdCustom.classList.toggle('active', !cdPreset);
+      var typing = document.activeElement === el.cdHours || document.activeElement === el.cdMins;
+      if (!typing) {
+        el.cdHours.value = cdPreset ? '' : String(Math.floor(cm / 60));
+        el.cdMins.value = cdPreset ? '' : String(cm % 60);
+      }
+    }
+    if (p) {
       var task = L.findTask(state, p.taskId);
       setText(el.promptText, 'Time\u2019s up. Did you finish ' + quote(task ? task.title : 'this task') + '?');
       setText(el.againBtn, 'Start pomodoro ' + p.round);
+      setText(el.breakBtn, L.suggestedBreak(state, Date.now()) === 'long' ? '20 min break' : '10 min break');
+    }
+    if (mode === 'finished') {
+      setText(el.finishedText, 'Countdown finished! ' + L.formatDuration(state.finished.studiedMs) + ' added to your total study time.');
     }
     if (mode !== lastMode) {
       // keep keyboard focus on a visible control when buttons swap
       var active = document.activeElement;
       if (lastMode !== null && active && el.scene.contains(active) && (active.hidden || active.offsetParent === null || active.disabled)) {
-        var target = { idle: el.startBtn, running: el.pauseBtn, paused: el.pauseBtn, break: el.endBreakBtn, prompt: el.yesDoneBtn }[mode];
+        var target = { idle: el.startBtn, running: el.pauseBtn, paused: el.pauseBtn, break: el.endBreakBtn, prompt: el.yesDoneBtn, finished: el.newCdBtn }[mode];
         if (target && !target.disabled) target.focus();
       }
-      if (mode === 'prompt' && lastMode !== null && !t) {
-        if (!el.scene.contains(document.activeElement) && !isTyping()) el.yesDoneBtn.focus({ preventScroll: true });
+      if ((mode === 'prompt' || mode === 'finished') && lastMode !== null && !t) {
+        if (!el.scene.contains(document.activeElement) && !isTyping()) (mode === 'prompt' ? el.yesDoneBtn : el.newCdBtn).focus({ preventScroll: true });
       }
       lastMode = mode;
     }
+  }
+
+  function renderBreaks(now, mode) {
+    var info = L.breakInfo(state, now);
+    var t = state.timer;
+    var st = L.studyTimer(state);
+    if (el.autoBreakBtn.getAttribute('aria-checked') !== String(info.auto)) el.autoBreakBtn.setAttribute('aria-checked', String(info.auto));
+    var text;
+    if (t && t.mode === 'break') {
+      text = (t.kind === 'long' ? 'Long break' : 'Short break') + (t.auto ? ', started automatically' : '') + '. It doesn\u2019t count as study.';
+    } else if (!info.auto) {
+      text = 'Auto breaks are off. Take a break whenever you need one.';
+    } else {
+      var what = info.nextKind === 'long' ? '20 min long break' : '10 min break';
+      var mins = L.formatDuration(Math.ceil(info.nextInMs / L.MINUTE) * L.MINUTE);
+      if (st && mode === 'running') {
+        var left = L.remainingMs(st, now);
+        if (info.nextInMs < left - L.BREAK_GRACE_MS) text = 'Next: ' + what + ' in ' + mins + '.';
+        else if (st.kind === 'countdown') text = 'No more breaks before the countdown ends.';
+        else if (info.nextInMs <= left + L.BREAK_GRACE_MS) text = 'Next: ' + what + ' when this round ends.';
+        else text = 'Next: ' + what + ' after ' + mins + ' of study.';
+      } else {
+        text = 'Next: ' + what + ' after ' + mins + ' of study.';
+      }
+    }
+    setText(el.breaksNext, text);
+    var hours = info.longMs / L.HOUR;
+    Array.prototype.forEach.call(el.hourPips.querySelectorAll('.pip > span'), function (b, i) {
+      var w = (Math.max(0, Math.min(1, hours - i)) * 100).toFixed(1) + '%';
+      if (b.style.width !== w) b.style.width = w;
+    });
+    var label = L.formatDuration(info.longMs) + ' studied since the last long break. The long break comes after 4 h.';
+    if (el.hourPips.getAttribute('aria-label') !== label) el.hourPips.setAttribute('aria-label', label);
+    el.breakActions.hidden = !!(t && t.mode === 'break') || mode === 'prompt';
   }
 
   function isTyping() {
@@ -355,7 +485,7 @@
   }
 
   function taskRow(t, isDone) {
-    var active = L.isActiveTask(state, t.id) && state.timer.mode === 'study';
+    var active = !isDone && L.isActiveTask(state, t.id);
     var selected = !isDone && state.selectedId === t.id;
     var li = h('li', { class: 'task' + (selected ? ' selected' : '') + (active ? ' active' : ''), 'data-id': t.id });
     var cb = h('input', { type: 'checkbox', 'aria-label': (isDone ? 'Reopen ' : 'Mark as done: ') + t.title });
@@ -367,7 +497,7 @@
       li.appendChild(input);
     } else {
       var badge = null;
-      if (active) badge = h('span', { class: 'badge', text: state.timer.pausedAt != null ? 'Paused' : 'Now' });
+      if (active) badge = h('span', { class: 'badge', text: state.timer.mode === 'break' ? 'Break' : state.timer.pausedAt != null ? 'Paused' : 'Now' });
       var main = h('button', {
         type: 'button', class: 'task-main', 'aria-pressed': isDone ? null : String(selected),
         disabled: isDone || (!L.canSelect(state, t.id) && !selected) ? true : null
@@ -393,7 +523,7 @@
     if (ui.editingId) return; // don't rebuild under the user's cursor
     var open = L.openTasks(state);
     var done = L.doneToday(state, now);
-    var sig = JSON.stringify([open, done, state.selectedId, state.timer && [state.timer.mode, state.timer.taskId, state.timer.pausedAt != null]]);
+    var sig = JSON.stringify([open, done, state.selectedId, state.timer && [state.timer.mode, state.timer.taskId, state.timer.pausedAt != null, state.timer.kind]]);
     if (ui.sigs.tasks === sig) return;
     ui.sigs.tasks = sig;
     var focusSel = rememberFocus(el.taskList) || rememberFocus(el.doneList);
@@ -487,7 +617,7 @@
         'aria-label': g.title + ': ' + L.formatDuration(g.totalMs) + ' in ' + L.plural(g.pomodoros, 'pomodoro') +
           (g.segments.some(function (x) { return x.live; }) ? ' plus the round in progress' : '')
       }, g.segments.map(function (x) {
-        return h('span', { class: 'seg' + (x.live ? ' live' : ''), style: 'flex:' + Math.round(x.ms / 1000) + ' 1 0px', title: L.formatDuration(x.ms) + (x.live ? ' (in progress)' : '') });
+        return h('span', { class: 'seg' + (x.live ? ' live' : '') + (x.countdown ? ' cd' : ''), style: 'flex:' + Math.round(x.ms / 1000) + ' 1 0px', title: L.formatDuration(x.ms) + (x.countdown ? ' countdown' : '') + (x.live ? ' (in progress)' : '') });
       }));
       var acorns = [];
       for (var i = 1; i <= g.pomodoros; i++) acorns.push(h('li', { html: acornSvg }, [h('span', { text: String(i) })]));
@@ -1050,7 +1180,10 @@
     if (!li) return;
     var id = li.getAttribute('data-id');
     if (e.target.closest('.task-main')) {
-      mutate(function (s) { L.selectTask(s, id); });
+      var st = L.studyTimer(state);
+      var switching = st && st.kind === 'countdown' && st.taskId !== id;
+      mutate(function (s, now) { L.selectTask(s, id, now); });
+      if (switching) { var nt = L.findTask(state, id); if (nt) announce('Countdown continues with ' + nt.title + '.'); }
       ui.choice = null;
       renderAll();
     } else if (e.target.closest('.rename')) {
@@ -1374,10 +1507,77 @@
   });
 
   el.startBtn.addEventListener('click', function () {
+    if (timerKind(timerMode()) === 'countdown') {
+      var cm = cdMinutes();
+      var started = mutate(function (s, now) { return L.startCountdown(s, cm, now); });
+      if (started) { ui.cdChoice = null; announce('Countdown started: ' + L.formatDuration(cm * L.MINUTE) + '.'); }
+      return;
+    }
     var minutes = currentMinutes();
     var ok = mutate(function (s, now) { return L.startTimer(s, s.selectedId, minutes, now); });
     if (ok) announce('Pomodoro started: ' + minutes + ' minutes.');
   });
+
+  el.kindSwitch.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-kind]');
+    if (!b || b.disabled) return;
+    var k = b.getAttribute('data-kind');
+    mutate(function (s) {
+      if (s.timer) return;
+      s.settings.timerKind = k;
+      s.finished = null;
+      if (k === 'countdown') s.prompt = null;
+    });
+    announce(k === 'countdown' ? 'Countdown mode.' : 'Pomodoro mode.');
+  });
+  el.cdDurations.addEventListener('click', function (e) {
+    var chip = e.target.closest('.chip');
+    if (!chip) return;
+    ui.cdChoice = Number(chip.getAttribute('data-cd'));
+    el.cdHours.value = '';
+    el.cdMins.value = '';
+    renderAll();
+  });
+  function onCdInput() {
+    var hrs = el.cdHours.value === '' ? 0 : Number(el.cdHours.value);
+    var mins = el.cdMins.value === '' ? 0 : Number(el.cdMins.value);
+    var empty = el.cdHours.value === '' && el.cdMins.value === '';
+    var okParts = hrs >= 0 && hrs <= 16 && mins >= 0 && mins <= 59 && Math.floor(hrs) === hrs && Math.floor(mins) === mins;
+    var m = okParts ? L.clampCountdown(hrs * 60 + mins) : null;
+    var msg = empty || m ? '' : 'Enter between 1 minute and 16 hours';
+    el.cdHours.setCustomValidity(msg);
+    el.cdMins.setCustomValidity(msg);
+    if (m) { ui.cdChoice = m; renderAll(); }
+  }
+  [el.cdHours, el.cdMins].forEach(function (inp) {
+    inp.addEventListener('input', onCdInput);
+    inp.addEventListener('blur', function () {
+      setTimeout(function () {
+        if (document.activeElement === el.cdHours || document.activeElement === el.cdMins) return;
+        el.cdHours.setCustomValidity(''); el.cdMins.setCustomValidity('');
+        renderAll();
+      }, 0);
+    });
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); el.startBtn.click(); }
+    });
+  });
+  el.newCdBtn.addEventListener('click', function () {
+    mutate(function (s) { s.settings.timerKind = 'countdown'; return L.dismissFinished(s); });
+    el.startBtn.focus();
+    announce('Choose how long, then start a new countdown.');
+  });
+  el.autoBreakBtn.addEventListener('click', function () {
+    var on = !state.settings.autoBreaks;
+    mutate(function (s, now) { return L.setAutoBreaks(s, on, now); });
+    announce(on ? 'Auto breaks on.' : 'Auto breaks off.');
+  });
+  function takeBreak(kind) {
+    var ok = mutate(function (s, now) { return L.startBreak(s, now, kind, false); });
+    if (ok) announce((kind === 'long' ? '20' : '10') + ' minute break started.' + (L.studyTimer(state) ? ' Your timer waits for you.' : ''));
+  }
+  el.shortBreakBtn.addEventListener('click', function () { takeBreak('short'); });
+  el.longBreakBtn.addEventListener('click', function () { takeBreak('long'); });
   el.pauseBtn.addEventListener('click', function () {
     var paused = state.timer && state.timer.pausedAt != null;
     mutate(function (s, now) { return paused ? L.resumeTimer(s, now) : L.pauseTimer(s, now); });
@@ -1385,23 +1585,37 @@
   });
   el.stopBtn.addEventListener('click', function () {
     var res = mutate(function (s, now) { return L.stopRound(s, now); });
-    if (res) announce(res.recorded ? 'Round stopped. ' + L.formatDuration(res.ms) + ' saved.' : 'Round stopped. Under 10 seconds, so it wasn\u2019t counted.');
-    if (res && !res.recorded) toast('Round under 10 seconds \u2014 not counted.');
+    if (!res) return;
+    if (res.kind === 'countdown') {
+      var msg = res.recorded ? 'Countdown finished. ' + L.formatDuration(res.ms) + ' added to your total study time.' : 'Countdown stopped. Under 10 seconds, so it wasn\u2019t counted.';
+      announce(msg);
+      toast(msg);
+      return;
+    }
+    announce(res.recorded ? 'Round stopped. ' + L.formatDuration(res.ms) + ' saved.' : 'Round stopped. Under 10 seconds, so it wasn\u2019t counted.');
+    if (!res.recorded) toast('Round under 10 seconds \u2014 not counted.');
   });
   el.doneBtn.addEventListener('click', function () {
-    var t = state.timer && L.findTask(state, state.timer.taskId);
+    var st0 = L.studyTimer(state);
+    var t = st0 && L.findTask(state, st0.taskId);
     var res = mutate(function (s, now) { return L.finishEarly(s, now); });
     if (res) {
       cheer(Date.now());
       chime('end');
       ui.choice = null;
-      announce((t ? t.title : 'Task') + ' done in ' + L.formatDuration(res.ms) + '. Well done!');
+      var more = '';
+      if (res.continues) {
+        var st = L.studyTimer(state);
+        more = ' The countdown continues with ' + (st ? taskName(st.taskId) : 'general study') + '.';
+      }
+      announce((t ? t.title : 'Task') + ' done' + (res.ms ? ' in ' + L.formatDuration(res.ms) : '') + '. Well done!' + more);
       renderAll();
     }
   });
   el.endBreakBtn.addEventListener('click', function () {
-    mutate(function (s) { return L.endBreak(s); });
-    announce('Break ended.');
+    var resumes = !!L.studyTimer(state);
+    mutate(function (s, now) { return L.endBreak(s, now); });
+    announce(resumes ? 'Break ended. Back to studying.' : 'Break ended.');
   });
   el.yesDoneBtn.addEventListener('click', function () {
     mutate(function (s, now) { return L.answerDone(s, now); });
@@ -1416,8 +1630,9 @@
     announce('Pomodoro started: ' + minutes + ' minutes.');
   });
   el.breakBtn.addEventListener('click', function () {
+    var kind = L.suggestedBreak(state, Date.now());
     mutate(function (s, now) { return L.answerBreak(s, now); });
-    announce('Five minute break started.');
+    announce((kind === 'long' ? '20' : '10') + ' minute break started.');
   });
 
   Array.prototype.forEach.call(document.querySelectorAll('.char-switch button'), function (b) {
@@ -1495,9 +1710,9 @@
       ui.lastAcorns = -1;
       renderAll();
     }
-    var t = state.timer;
-    if (t && t.pausedAt == null && L.remainingMs(t, now) <= 0) {
-      mutate(null); // re-reads storage, records the round, raises the prompt
+    var due = L.nextEventAt(state);
+    if (due != null && now >= due) {
+      mutate(null); // re-reads storage, then records the round / starts or ends the break
       return;
     }
     renderTimer(now);

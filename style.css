@@ -202,6 +202,55 @@ button, input { font: inherit; color: inherit; }
 .prompt-text { font-size: 1.15rem; font-weight: 650; overflow-wrap: anywhere; }
 .prompt-actions { margin-top: 12px; }
 
+/* timer type: Pomodoro | Countdown */
+.kind-switch {
+  display: inline-flex; padding: 3px; gap: 2px; border-radius: 14px; background: var(--scene-soft); margin: 0 auto 10px;
+}
+.kind-switch button {
+  min-height: var(--tap); min-width: 120px; padding: 0 16px; border: 0; border-radius: 11px; background: transparent;
+  color: var(--scene-ink); font-weight: 650; font-size: .95rem; cursor: pointer; white-space: nowrap;
+}
+.kind-switch button[aria-pressed="true"] { background: var(--lamp); color: #2E2208; }
+.kind-switch button:disabled { cursor: default; }
+.kind-switch button:disabled:not([aria-pressed="true"]) { opacity: .55; }
+.timer-block[data-kind="countdown"] .timer-digits { font-size: clamp(3.6rem, 9vw, 6.4rem); }
+
+.cd-custom { gap: 4px; padding: 0 12px 0 4px; min-height: 48px; }
+.cd-custom label { display: inline-flex; }
+.cd-custom input { width: 52px; min-height: 44px; padding: 0; }
+.cd-custom input:focus-visible { outline-offset: -3px; }
+
+/* breaks */
+.breaks {
+  margin-top: 18px; padding: 14px 16px 16px; border-radius: 18px; background: var(--scene-soft); text-align: left;
+}
+.breaks-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.breaks-head h3 { font-size: 1rem; font-weight: 700; }
+.switch {
+  display: inline-flex; align-items: center; gap: 10px; min-height: var(--tap); padding: 0 4px 0 10px;
+  border: 0; border-radius: 999px; background: transparent; color: var(--scene-ink); font-weight: 600; font-size: .92rem; cursor: pointer;
+}
+.switch-track {
+  position: relative; width: 46px; height: 28px; border-radius: 999px; flex: none;
+  background: rgba(251, 241, 220, .28); transition: background .2s;
+}
+.switch-knob {
+  position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--scene-ink); transition: transform .2s;
+}
+.switch[aria-checked="true"] .switch-track { background: var(--lamp); }
+.switch[aria-checked="true"] .switch-knob { transform: translateX(18px); background: #2E2208; }
+.breaks-next { margin-top: 4px; font-weight: 600; overflow-wrap: anywhere; }
+.breaks-rule { margin-top: 8px; font-size: .88rem; opacity: .8; }
+.hour-pips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+.pip { position: relative; height: 10px; border-radius: 999px; background: rgba(251, 241, 220, .2); overflow: hidden; }
+.pip > span { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--scene-ink); border-radius: inherit; }
+.pip.long > span { background: var(--lamp); }
+.breaks-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.breaks-actions .btn { flex: 1 1 140px; }
+.timer-block[data-mode="break"] .breaks-actions { display: none; }
+.seg.cd { opacity: .8; background-image: repeating-linear-gradient(135deg, transparent 0 5px, rgba(255, 255, 255, .22) 5px 8px); }
+
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 /* ---------- characters & states ---------- */
@@ -700,8 +749,11 @@ i.dot-exam { background: var(--scene); box-shadow: 0 0 0 1.5px var(--lamp); }
   .scene-head { flex-direction: column; align-items: stretch; }
   .char-switch { margin-left: 0; justify-content: stretch; }
   .char-switch button { flex: 1; }
+  .kind-switch { display: flex; }
+  .kind-switch button { flex: 1; min-width: 0; }
   .timer-digits { font-size: 4.4rem; }
-  .controls .btn, .prompt-actions .btn { flex: 1 1 auto; }
+  .controls .btn, .prompt-actions .btn { flex: 1 1 auto; white-space: normal; text-align: center; padding: 6px 14px; }
+  .timer-block[data-kind="countdown"] .timer-digits { font-size: 3.8rem; }
   .chart-axis { min-width: 26px; }
 }
 
@@ -711,7 +763,9 @@ i.dot-exam { background: var(--scene); box-shadow: 0 0 0 1.5px var(--lamp); }
 
 @media (max-width: 400px) {
   .layout, .plan-layout { padding: 0 8px 28px; }
-  .view-tabs { padding: 0 8px; }
+  .view-tabs { padding: 0 8px; gap: 6px; }
+  .view-tab { flex: 1 1 auto; padding: 0 6px; font-size: .88rem; gap: 4px; }
+  .tab-pill { font-size: .7rem; padding: 2px 5px; }
   .card { padding: 14px; }
   .task { gap: 0; }
   .scene-card { padding: 14px 14px 18px; }

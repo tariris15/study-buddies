@@ -105,7 +105,9 @@ test('second round from the prompt, then a break that does not count', () => {
   assert.equal(s.prompt.round, 3);
   assert.ok(L.answerBreak(s, T0 + 92 * MIN));
   assert.equal(s.timer.mode, 'break');
-  assert.equal(L.tick(s, T0 + 97 * MIN).type, 'break-end');
+  assert.equal(s.timer.durationMs, 10 * MIN, 'a short break lasts 10 minutes');
+  assert.equal(L.tick(s, T0 + 101 * MIN), null);
+  assert.equal(L.tick(s, T0 + 102 * MIN).type, 'break-end');
   assert.equal(t.totalMs, 90 * MIN);
   assert.equal(L.totals(s, T0 + 98 * MIN).totalMs, 90 * MIN);
 });
@@ -339,4 +341,136 @@ test('exams: countdown in days, order, edit, delete with undo, on the calendar',
   assert.equal(L.examCountdowns(s, T0).length, 4);
   assert.ok(L.examRestore(s, bio.id));
   assert.deepEqual(L.parse(L.serialize(s)).plan.exams, s.plan.exams);
+});
+
+/* ---------------- breaks and countdown ---------------- */
+
+test('auto break: 10 min after one hour of a countdown, then the countdown carries on', () => {
+  const s = L.createState();
+  assert.ok(L.startCountdown(s, 300, T0));
+  assert.equal(s.timer.taskId, L.GENERAL_ID, 'no task: general study');
+  assert.equal(L.tick(s, T0 + 59 * MIN), null);
+  assert.equal(L.nextEventAt(s), T0 + 60 * MIN);
+  const ev = L.tick(s, T0 + 60 * MIN);
+  assert.equal(ev.type, 'break-start');
+  assert.equal(ev.kind, 'short');
+  assert.equal(s.timer.mode, 'break');
+  assert.equal(s.timer.durationMs, 10 * MIN);
+  assert.equal(s.timer.resume.kind, 'countdown');
+  assert.equal(L.totals(s, T0 + 65 * MIN).totalMs, 60 * MIN, 'the break does not count');
+  const back = L.parse(L.serialize(s));
+  assert.equal(back.timer.resume.kind, 'countdown', 'a held countdown survives a reload');
+  assert.equal(L.tick(s, T0 + 70 * MIN).type, 'break-end');
+  assert.equal(s.timer.mode, 'study');
+  assert.equal(L.countdownStudied(s.timer, T0 + 75 * MIN), 65 * MIN);
+});
+
+test('a 5 h countdown with the app closed: 3 short breaks, a long one after 4 h, all 5 h counted', () => {
+  const s0 = L.createState();
+  L.startCountdown(s0, 300, T0);
+  const s = L.parse(L.serialize(s0));
+  const ev = L.tick(s, T0 + 10 * 60 * MIN);
+  const kinds = ev.all.filter(e => e.type === 'break-start').map(e => e.kind + '@' + (e.at - T0) / MIN);
+  assert.deepEqual(kinds, ['short@60', 'short@130', 'short@200', 'long@270']);
+  assert.equal(ev.type, 'countdown-end');
+  assert.equal(ev.at, T0 + 350 * MIN);
+  assert.equal(s.timer, null, 'no break after the countdown is over');
+  assert.equal(L.totals(s, T0 + 600 * MIN).totalMs, 300 * MIN);
+  assert.equal(L.totals(s, T0 + 600 * MIN).pomodoros, 0, 'countdown time is not counted as pomodoros');
+  assert.equal(s.finished.studiedMs, 300 * MIN);
+  assert.equal(L.perTask(s, T0 + 600 * MIN)[0].title, 'General study');
+  assert.ok(L.dismissFinished(s));
+  assert.ok(L.startCountdown(s, 120, T0 + 601 * MIN), 'a new countdown can start');
+});
+
+test('countdown: pause, resume, finish early adds the real time', () => {
+  const { s, t } = withTask();
+  L.startCountdown(s, 300, T0);
+  assert.equal(s.timer.taskId, t.id);
+  L.pauseTimer(s, T0 + 20 * MIN);
+  assert.equal(L.tick(s, T0 + 3 * 60 * MIN), null, 'a paused countdown never expires');
+  L.resumeTimer(s, T0 + 25 * MIN);
+  const res = L.stopRound(s, T0 + 45 * MIN);
+  assert.equal(res.ms, 40 * MIN);
+  assert.equal(res.kind, 'countdown');
+  assert.equal(t.totalMs, 40 * MIN);
+  assert.equal(t.pomodoros, 0);
+  assert.equal(s.timer, null);
+});
+
+test('countdown: switch task and "Task done" split the time, the countdown keeps going', () => {
+  const { s, t } = withTask();
+  const t2 = L.addTask(s, 'Maths', T0);
+  L.startCountdown(s, 240, T0);
+  assert.ok(L.canSelect(s, t2.id), 'switching task is allowed in a countdown');
+  assert.ok(L.selectTask(s, t2.id, T0 + 30 * MIN));
+  assert.equal(t.totalMs, 30 * MIN);
+  assert.equal(s.timer.taskId, t2.id);
+  assert.ok(L.completeTask(s, t2.id, T0 + 50 * MIN));
+  assert.ok(t2.done);
+  assert.equal(t2.totalMs, 20 * MIN);
+  assert.equal(s.timer.taskId, t.id, 'continues with the next open task');
+  assert.equal(L.countdownStudied(s.timer, T0 + 55 * MIN), 55 * MIN);
+  assert.equal(L.remainingMs(s.timer, T0 + 55 * MIN), 185 * MIN);
+  assert.equal(L.totals(s, T0 + 55 * MIN).totalMs, 55 * MIN);
+});
+
+test('pomodoros: the break comes after 60 min of study, even in the middle of a round', () => {
+  const { s, t } = withTask();
+  L.startTimer(s, t.id, 45, T0);
+  assert.equal(L.tick(s, T0 + 45 * MIN).type, 'study-end', '45 min: no break yet');
+  assert.equal(s.timer, null);
+  L.answerAgain(s, 45, T0 + 46 * MIN);
+  const ev = L.tick(s, T0 + 61 * MIN);
+  assert.equal(ev.type, 'break-start');
+  assert.equal(s.timer.resume.kind, 'pomodoro');
+  assert.equal(L.isActiveTask(s, t.id), true, 'still in progress during the break');
+  assert.equal(L.tick(s, T0 + 71 * MIN).type, 'break-end');
+  assert.equal(L.tick(s, T0 + 101 * MIN).type, 'study-end');
+  assert.equal(t.totalMs, 90 * MIN);
+  assert.equal(t.pomodoros, 2, 'the break does not split the pomodoro');
+});
+
+test('a round that ends near the hour finishes first; the break then starts with the question', () => {
+  const { s, t } = withTask();
+  L.startTimer(s, t.id, 30, T0);
+  L.tick(s, T0 + 30 * MIN);
+  L.answerAgain(s, 32, T0 + 30 * MIN);
+  const ev = L.tick(s, T0 + 62 * MIN);
+  assert.equal(ev.type, 'study-end');
+  assert.equal(ev.breakKind, 'short');
+  assert.equal(s.timer.mode, 'break');
+  assert.ok(s.prompt, 'the "Did you finish?" question is still there');
+  assert.equal(t.totalMs, 62 * MIN);
+});
+
+test('resting on your own counts as a break; auto breaks can be turned off', () => {
+  const { s, t } = withTask();
+  L.startTimer(s, t.id, 60, T0);
+  L.stopRound(s, T0 + 50 * MIN);
+  assert.equal(L.breakInfo(s, T0 + 50 * MIN).nextInMs, 10 * MIN);
+  L.startTimer(s, t.id, 60, T0 + 65 * MIN);   // 15 min away = a short break
+  assert.equal(L.breakInfo(s, T0 + 65 * MIN).nextInMs, 60 * MIN);
+  assert.equal(L.tick(s, T0 + 110 * MIN), null, 'no break 45 min into the new round');
+
+  const s2 = L.createState();
+  L.setAutoBreaks(s2, false, T0);
+  L.startCountdown(s2, 300, T0);
+  const ev = L.tick(s2, T0 + 300 * MIN);
+  assert.equal(ev.all.length, 1);
+  assert.equal(ev.type, 'countdown-end');
+});
+
+test('manual breaks: 10 or 20 min, the running timer waits and then resumes', () => {
+  const s = L.createState();
+  L.startCountdown(s, 120, T0);
+  assert.ok(L.startBreak(s, T0 + 30 * MIN, 'long'));
+  assert.equal(s.timer.durationMs, 20 * MIN);
+  assert.equal(L.breakInfo(s, T0 + 31 * MIN).longMs, 0);
+  assert.ok(L.endBreak(s, T0 + 40 * MIN), 'ending early');
+  assert.equal(s.timer.mode, 'study');
+  assert.equal(L.countdownStudied(s.timer, T0 + 50 * MIN), 40 * MIN);
+  const res = L.stopRound(s, T0 + 50 * MIN);
+  assert.equal(res.ms, 40 * MIN);
+  assert.equal(L.suggestedBreak(s, T0 + 50 * MIN), 'short');
 });

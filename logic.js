@@ -16,7 +16,15 @@
   var MINUTE = 60000;
   var HOUR = 60 * MINUTE;
   var MIN_ROUND_MS = 10000;   // "Stop round" under 10 s does not count
-  var BREAK_MINUTES = 5;
+  var SHORT_BREAK_MIN = 10;   // automatic break after every hour of study
+  var LONG_BREAK_MIN = 20;    // long break after 4 hours of study
+  var BREAK_EVERY_MS = 60 * MINUTE;
+  var LONG_AFTER_MS = 4 * HOUR;
+  var BREAK_GRACE_MS = 5 * MINUTE;  // a round ending within 5 min finishes first, then the break starts
+  var BREAK_MINUTES = SHORT_BREAK_MIN;
+  var COUNTDOWN_PRESETS = [120, 180, 240, 300, 360, 480];  // minutes
+  var MAX_COUNTDOWN_MIN = 16 * 60;
+  var GENERAL_ID = 'general';  // countdown time with no task selected
   var PRESETS = [15, 30, 45, 60];
   var CHARACTERS = ['chipmunk', 'trex', 'both'];
   var DEFAULT_INTERVALS = [1, 3, 6, 9];   // spaced repetition: days after studying
@@ -33,7 +41,9 @@
       sessions: [],
       timer: null,
       prompt: null,
-      settings: { sound: true, character: 'both' },
+      finished: null,
+      cycle: { studyMs: 0, longMs: 0, lastStudyAt: null },
+      settings: { sound: true, character: 'both', autoBreaks: true, timerKind: 'pomodoro', countdownMin: 300 },
       plan: { entries: [], intervals: DEFAULT_INTERVALS.slice(), exams: [] }
     };
   }
@@ -67,25 +77,23 @@
       s.sessions = raw.sessions.filter(function (x) {
         return x && typeof x.taskId === 'string' && num(x.ms, 0) > 0 && isFinite(Number(x.start));
       }).map(function (x) {
-        return { id: String(x.id || ''), taskId: x.taskId, start: Number(x.start), end: num(x.end, Number(x.start) + Number(x.ms)), ms: Number(x.ms) };
+        var o = { id: String(x.id || ''), taskId: x.taskId, start: Number(x.start), end: num(x.end, Number(x.start) + Number(x.ms)), ms: Number(x.ms) };
+        if (x.kind === 'countdown') o.kind = 'countdown';
+        return o;
       });
     }
     s.selectedId = typeof raw.selectedId === 'string' ? raw.selectedId : null;
-    var t = raw.timer;
-    if (t && typeof t === 'object' && (t.mode === 'study' || t.mode === 'break') &&
-        isFinite(Number(t.startedAt)) && num(t.durationMs, 0) > 0) {
-      s.timer = {
-        mode: t.mode,
-        taskId: typeof t.taskId === 'string' ? t.taskId : null,
-        startedAt: Number(t.startedAt),
-        durationMs: Number(t.durationMs),
-        pausedAt: t.pausedAt == null ? null : num(t.pausedAt, null),
-        pausedMs: Math.max(0, num(t.pausedMs, 0)),
-        round: Math.max(1, Math.floor(num(t.round, 1)))
-      };
-    }
+    s.timer = normalizeTimer(raw.timer, false);
     if (raw.prompt && typeof raw.prompt.taskId === 'string') {
       s.prompt = { taskId: raw.prompt.taskId, round: Math.max(1, num(raw.prompt.round, 1)), at: num(raw.prompt.at, 0) };
+    }
+    if (raw.finished && typeof raw.finished === 'object' && num(raw.finished.studiedMs, 0) > 0) {
+      s.finished = { kind: 'countdown', planMs: num(raw.finished.planMs, 0), studiedMs: num(raw.finished.studiedMs, 0), at: num(raw.finished.at, 0) };
+    }
+    if (raw.cycle && typeof raw.cycle === 'object') {
+      s.cycle.studyMs = Math.max(0, num(raw.cycle.studyMs, 0));
+      s.cycle.longMs = Math.max(0, num(raw.cycle.longMs, 0));
+      s.cycle.lastStudyAt = raw.cycle.lastStudyAt == null ? null : num(raw.cycle.lastStudyAt, null);
     }
     if (raw.plan && typeof raw.plan === 'object') {
       if (Array.isArray(raw.plan.entries)) {
@@ -112,8 +120,39 @@
     if (raw.settings && typeof raw.settings === 'object') {
       if (typeof raw.settings.sound === 'boolean') s.settings.sound = raw.settings.sound;
       if (CHARACTERS.indexOf(raw.settings.character) >= 0) s.settings.character = raw.settings.character;
+      if (typeof raw.settings.autoBreaks === 'boolean') s.settings.autoBreaks = raw.settings.autoBreaks;
+      if (raw.settings.timerKind === 'countdown') s.settings.timerKind = 'countdown';
+      var cm = clampCountdown(raw.settings.countdownMin);
+      if (cm) s.settings.countdownMin = cm;
     }
     return s;
+  }
+
+  function normalizeTimer(t, inner) {
+    if (!t || typeof t !== 'object' || (t.mode !== 'study' && t.mode !== 'break') ||
+        !isFinite(Number(t.startedAt)) || !(num(t.durationMs, 0) > 0)) return null;
+    var o = {
+      mode: t.mode,
+      kind: t.mode === 'study' ? (t.kind === 'countdown' ? 'countdown' : 'pomodoro') : (t.kind === 'long' ? 'long' : 'short'),
+      taskId: typeof t.taskId === 'string' ? t.taskId : null,
+      startedAt: Number(t.startedAt),
+      durationMs: Number(t.durationMs),
+      pausedAt: t.pausedAt == null ? null : num(t.pausedAt, null),
+      pausedMs: Math.max(0, num(t.pausedMs, 0)),
+      round: Math.max(1, Math.floor(num(t.round, 1))),
+      flushed: num(t.flushed, 0)
+    };
+    if (o.mode === 'study' && o.kind === 'countdown') {
+      o.priorMs = Math.max(0, num(t.priorMs, 0));
+      o.planMs = Math.max(o.priorMs + o.durationMs, num(t.planMs, 0));
+    }
+    if (o.mode === 'break') {
+      o.auto = !!t.auto;
+      var r = inner ? null : normalizeTimer(t.resume, true);
+      o.resume = r && r.mode === 'study' ? r : null;
+      if (o.resume && o.resume.pausedAt == null) o.resume.pausedAt = o.startedAt;
+    }
+    return o;
   }
 
   function parse(json) {
@@ -182,18 +221,32 @@
     return true;
   }
 
-  function isStudying(s) { return !!(s.timer && s.timer.mode === 'study'); }
+  // The study timer in progress: running, paused, or held while a break runs.
+  function studyTimer(s) {
+    var t = s.timer;
+    if (!t) return null;
+    return t.mode === 'study' ? t : (t.resume || null);
+  }
 
-  function isActiveTask(s, id) { return !!(s.timer && s.timer.taskId === id); }
+  function isStudying(s) { return !!studyTimer(s); }
 
+  function isActiveTask(s, id) {
+    var st = studyTimer(s);
+    return !!(st && st.taskId === id);
+  }
+
+  // During a pomodoro the task is fixed; during a countdown you can switch task.
   function canSelect(s, id) {
     if (!isOpen(findTask(s, id))) return false;
-    if (isStudying(s) && s.timer.taskId !== id) return false;
+    var st = studyTimer(s);
+    if (st && st.kind === 'pomodoro' && st.taskId !== id) return false;
     return true;
   }
 
-  function selectTask(s, id) {
+  function selectTask(s, id, now) {
     if (!canSelect(s, id)) return false;
+    var st = studyTimer(s);
+    if (st && st.kind === 'countdown' && st.taskId !== id) switchCountdownTask(s, id, now);
     s.selectedId = id;
     return true;
   }
@@ -201,7 +254,7 @@
   function completeTask(s, id, now) {
     var t = findTask(s, id);
     if (!t || t.deleted || t.done) return false;
-    if (isStudying(s) && s.timer.taskId === id) return !!finishEarly(s, now);
+    if (isActiveTask(s, id)) return !!finishEarly(s, now);
     t.done = true;
     t.doneAt = now;
     if (s.prompt && s.prompt.taskId === id) s.prompt = null;
@@ -251,6 +304,12 @@
     return m;
   }
 
+  function clampCountdown(m) {
+    m = Math.round(Number(m));
+    if (!isFinite(m) || m < 1 || m > MAX_COUNTDOWN_MIN) return null;
+    return m;
+  }
+
   function elapsedMs(timer, now) {
     if (!timer) return 0;
     var end = timer.pausedAt != null ? timer.pausedAt : now;
@@ -262,103 +321,306 @@
     return timer ? timer.durationMs - elapsedMs(timer, now) : 0;
   }
 
+  /* --- break cycle: study since the last break and since the last long break --- */
+
+  // Adds the study done so far by the timer in progress to the cycle counters.
+  function flushCycle(s, at) {
+    var st = studyTimer(s);
+    if (!st) return;
+    var e = elapsedMs(st, at);
+    var c = e - (st.flushed || 0);
+    if (c > 0) { s.cycle.studyMs += c; s.cycle.longMs += c; }
+    st.flushed = e;
+    s.cycle.lastStudyAt = st.pausedAt != null ? Math.min(at, st.pausedAt) : at;
+  }
+
+  // A rest taken on your own (idle or paused) counts as a break.
+  function restFor(s, ms) {
+    if (ms >= LONG_BREAK_MIN * MINUTE) { s.cycle.studyMs = 0; s.cycle.longMs = 0; }
+    else if (ms >= SHORT_BREAK_MIN * MINUTE) s.cycle.studyMs = 0;
+  }
+
+  function beginStudy(s, now) {
+    if (s.cycle.lastStudyAt != null) restFor(s, now - s.cycle.lastStudyAt);
+  }
+
+  function breakInfo(s, now) {
+    var st = studyTimer(s);
+    var extra = st && s.timer.mode === 'study' ? Math.max(0, elapsedMs(st, now) - (st.flushed || 0)) : 0;
+    var studyMs = s.cycle.studyMs + extra;
+    var longMs = s.cycle.longMs + extra;
+    var toShort = BREAK_EVERY_MS - studyMs;
+    var toLong = LONG_AFTER_MS - longMs;
+    return {
+      studyMs: studyMs,
+      longMs: longMs,
+      nextKind: toLong <= toShort ? 'long' : 'short',
+      nextInMs: Math.max(0, Math.min(toShort, toLong)),
+      auto: !!s.settings.autoBreaks
+    };
+  }
+
+  function suggestedBreak(s, now) { return breakInfo(s, now).nextKind; }
+
+  // Where the running study timer reaches the next automatic break (or null if the round ends first).
+  function autoBreakPoint(s, tm) {
+    var toShort = BREAK_EVERY_MS - s.cycle.studyMs;
+    var toLong = LONG_AFTER_MS - s.cycle.longMs;
+    var trig = (tm.flushed || 0) + Math.max(0, Math.min(toShort, toLong));
+    if (trig >= tm.durationMs - BREAK_GRACE_MS) return null;
+    return { at: tm.startedAt + tm.pausedMs + trig, kind: toLong <= toShort ? 'long' : 'short' };
+  }
+
+  function setAutoBreaks(s, on, now) {
+    flushCycle(s, now);
+    s.settings.autoBreaks = !!on;
+    return true;
+  }
+
+  /* --- starting and stopping --- */
+
   function startTimer(s, taskId, minutes, now) {
     if (isStudying(s)) return false;
     var t = findTask(s, taskId);
     var m = clampMinutes(minutes == null ? defaultMinutes(s, taskId) : minutes);
     if (!isOpen(t) || !m) return false;
-    s.timer = { mode: 'study', taskId: taskId, startedAt: now, durationMs: m * MINUTE, pausedAt: null, pausedMs: 0, round: t.pomodoros + 1 };
+    beginStudy(s, now);
+    s.timer = { mode: 'study', kind: 'pomodoro', taskId: taskId, startedAt: now, durationMs: m * MINUTE, pausedAt: null, pausedMs: 0, round: t.pomodoros + 1, flushed: 0 };
     s.selectedId = taskId;
     s.prompt = null;
+    s.finished = null;
     return true;
   }
 
-  function startBreak(s, now) {
+  // Countdown for a whole study session (e.g. 5 hours). Time goes to the selected task, or to "General study".
+  function startCountdown(s, minutes, now) {
     if (isStudying(s)) return false;
-    var taskId = s.prompt ? s.prompt.taskId : s.selectedId;
-    s.timer = { mode: 'break', taskId: taskId, startedAt: now, durationMs: BREAK_MINUTES * MINUTE, pausedAt: null, pausedMs: 0, round: 1 };
+    var m = clampCountdown(minutes == null ? s.settings.countdownMin : minutes);
+    if (!m) return false;
+    var taskId = isOpen(findTask(s, s.selectedId)) ? s.selectedId : GENERAL_ID;
+    beginStudy(s, now);
+    s.timer = { mode: 'study', kind: 'countdown', taskId: taskId, startedAt: now, durationMs: m * MINUTE, pausedAt: null, pausedMs: 0, round: 1, flushed: 0, priorMs: 0, planMs: m * MINUTE };
+    s.settings.countdownMin = m;
     s.prompt = null;
+    s.finished = null;
     return true;
   }
 
-  function endBreak(s) {
-    if (!s.timer || s.timer.mode !== 'break') return false;
-    s.timer = null;
+  function countdownStudied(st, now) {
+    return st && st.kind === 'countdown' ? st.priorMs + elapsedMs(st, now) : 0;
+  }
+
+  function startBreak(s, now, kind, auto) {
+    kind = kind === 'long' ? 'long' : 'short';
+    var tm = s.timer;
+    if (tm && tm.mode === 'break') return false;
+    var held = null;
+    if (tm && tm.mode === 'study') {
+      flushCycle(s, now);
+      if (tm.pausedAt == null) tm.pausedAt = now;
+      held = tm;
+    }
+    var taskId = held ? held.taskId : (s.prompt ? s.prompt.taskId : s.selectedId);
+    s.timer = {
+      mode: 'break', kind: kind, auto: !!auto, taskId: taskId, startedAt: now,
+      durationMs: (kind === 'long' ? LONG_BREAK_MIN : SHORT_BREAK_MIN) * MINUTE,
+      pausedAt: null, pausedMs: 0, round: 1, flushed: 0, resume: held
+    };
+    s.cycle.studyMs = 0;
+    if (kind === 'long') s.cycle.longMs = 0;
+    if (!auto) s.prompt = null;
+    return true;
+  }
+
+  // Ends the break; a timer that the break interrupted carries on by itself.
+  function endBreak(s, now) {
+    var tm = s.timer;
+    if (!tm || tm.mode !== 'break') return false;
+    var r = tm.resume;
+    if (r) {
+      r.pausedMs += Math.max(0, now - r.pausedAt);
+      r.pausedAt = null;
+      s.timer = r;
+    } else {
+      s.timer = null;
+    }
     return true;
   }
 
   function pauseTimer(s, now) {
-    if (!s.timer || s.timer.pausedAt != null) return false;
-    if (remainingMs(s.timer, now) <= 0) return false;
-    s.timer.pausedAt = now;
+    var tm = s.timer;
+    if (!tm || tm.mode !== 'study' || tm.pausedAt != null) return false;
+    if (remainingMs(tm, now) <= 0) return false;
+    flushCycle(s, now);
+    tm.pausedAt = now;
     return true;
   }
 
   function resumeTimer(s, now) {
-    if (!s.timer || s.timer.pausedAt == null) return false;
-    s.timer.pausedMs += Math.max(0, now - s.timer.pausedAt);
-    s.timer.pausedAt = null;
+    var tm = s.timer;
+    if (!tm || tm.mode !== 'study' || tm.pausedAt == null) return false;
+    var gap = Math.max(0, now - tm.pausedAt);
+    restFor(s, gap);
+    tm.pausedMs += gap;
+    tm.pausedAt = null;
     return true;
   }
 
-  function recordStudy(s, taskId, start, ms) {
+  function recordStudy(s, taskId, start, ms, kind) {
     if (!(ms > 0)) return null;
     var session = { id: newId(s, 's'), taskId: taskId, start: start, end: start + ms, ms: ms };
+    if (kind === 'countdown') session.kind = 'countdown';
     s.sessions.push(session);
     var t = findTask(s, taskId);
-    if (t) { t.totalMs += ms; t.pomodoros += 1; }
+    if (t) { t.totalMs += ms; if (kind !== 'countdown') t.pomodoros += 1; }
     return session;
   }
 
-  // "Stop round": records the real time, unless it is under 10 s.
+  // Countdown: save the part studied so far for the current task and start a new part.
+  function cutSegment(s, st, now) {
+    var at = st.pausedAt != null ? st.pausedAt : now;
+    var e = elapsedMs(st, at);
+    if (e < 1000) return 0;
+    flushCycle(s, at);
+    recordStudy(s, st.taskId, st.startedAt, e, 'countdown');
+    st.priorMs += e;
+    st.durationMs -= e;
+    st.startedAt = at;
+    st.pausedMs = 0;
+    if (st.pausedAt != null) st.pausedAt = at;
+    st.flushed = 0;
+    return e;
+  }
+
+  function switchCountdownTask(s, id, now) {
+    var st = studyTimer(s);
+    if (!st || st.kind !== 'countdown') return false;
+    cutSegment(s, st, now);
+    st.taskId = id;
+    if (s.timer.mode === 'break') s.timer.taskId = id;
+    return true;
+  }
+
+  // "Stop round" / "Finish countdown": records the real time, unless it is under 10 s.
   function stopRound(s, now) {
     var tm = s.timer;
     if (!tm) return null;
-    var res = { type: 'stopped', recorded: false, ms: 0 };
-    if (tm.mode === 'study') {
-      var e = elapsedMs(tm, now);
-      if (e >= MIN_ROUND_MS) {
-        recordStudy(s, tm.taskId, tm.startedAt, e);
-        res.recorded = true;
-        res.ms = e;
-      }
+    var st = studyTimer(s);
+    var res = { type: 'stopped', recorded: false, ms: 0, kind: st ? st.kind : null };
+    if (st) {
+      flushCycle(s, now);
+      var e = elapsedMs(st, now);
+      var counted = e >= MIN_ROUND_MS;
+      if (counted) recordStudy(s, st.taskId, st.startedAt, e, st.kind);
+      res.ms = (st.kind === 'countdown' ? st.priorMs : 0) + (counted ? e : 0);
+      res.recorded = res.ms > 0;
     }
     s.timer = null;
     return res;
   }
 
-  // "Task done" while the timer runs: record only the real time, tick the task,
-  // select the next one, but don't start the timer.
+  // "Task done" while the timer runs: record only the real time and tick the task.
+  // A pomodoro stops (the next task is selected, the timer doesn't start);
+  // a countdown keeps going with the next task.
   function finishEarly(s, now) {
-    var tm = s.timer;
-    if (!tm || tm.mode !== 'study') return null;
-    var e = elapsedMs(tm, now);
-    if (e >= 1000) recordStudy(s, tm.taskId, tm.startedAt, e);
-    var t = findTask(s, tm.taskId);
+    var st = studyTimer(s);
+    if (!st) return null;
+    var t = findTask(s, st.taskId);
+    var id = st.taskId;
+    var e;
+    if (st.kind === 'countdown') {
+      e = cutSegment(s, st, now);
+      if (t && !t.done) { t.done = true; t.doneAt = now; }
+      var next = nextOpenTaskId(s, id);
+      st.taskId = next || GENERAL_ID;
+      if (s.timer.mode === 'break') s.timer.taskId = st.taskId;
+      s.selectedId = next;
+      return { type: 'done', taskId: id, ms: e, continues: true };
+    }
+    flushCycle(s, now);
+    e = elapsedMs(st, now);
+    if (e >= 1000) recordStudy(s, id, st.startedAt, e, 'pomodoro');
     s.timer = null;
     s.prompt = null;
     if (t && !t.done) { t.done = true; t.doneAt = now; }
-    s.selectedId = nextOpenTaskId(s, tm.taskId);
-    return { type: 'done', taskId: tm.taskId, ms: e };
+    s.selectedId = nextOpenTaskId(s, id);
+    return { type: 'done', taskId: id, ms: e };
   }
 
-  // Called often. When the time is up it records exactly the planned duration
-  // (even if the app was closed for hours) and raises the "Time's up" prompt.
-  function tick(s, now) {
+  function finishTimer(s, tm, endAt) {
+    flushCycle(s, endAt);
+    s.timer = null;
+    if (tm.kind === 'countdown') {
+      recordStudy(s, tm.taskId, tm.startedAt, tm.durationMs, 'countdown');
+      var total = tm.priorMs + tm.durationMs;
+      s.finished = { kind: 'countdown', planMs: tm.planMs, studiedMs: total, at: endAt };
+      return { type: 'countdown-end', at: endAt, ms: total };
+    }
+    recordStudy(s, tm.taskId, tm.startedAt, tm.durationMs, 'pomodoro');
+    var t = findTask(s, tm.taskId);
+    if (t && isOpen(t)) s.prompt = { taskId: tm.taskId, round: t.pomodoros + 1, at: endAt };
+    var ev = { type: 'study-end', taskId: tm.taskId, at: endAt };
+    if (s.settings.autoBreaks &&
+        (s.cycle.studyMs >= BREAK_EVERY_MS - BREAK_GRACE_MS || s.cycle.longMs >= LONG_AFTER_MS - BREAK_GRACE_MS)) {
+      var kind = s.cycle.longMs >= LONG_AFTER_MS - BREAK_GRACE_MS ? 'long' : 'short';
+      startBreak(s, endAt, kind, true);
+      ev.breakKind = kind;
+    }
+    return ev;
+  }
+
+  // One step of the timeline: the next thing that happened at or before `now`.
+  function step(s, now) {
     var tm = s.timer;
     if (!tm || tm.pausedAt != null) return null;
-    if (remainingMs(tm, now) > 0) return null;
     var endAt = tm.startedAt + tm.pausedMs + tm.durationMs;
-    s.timer = null;
     if (tm.mode === 'study') {
-      recordStudy(s, tm.taskId, tm.startedAt, tm.durationMs);
-      var t = findTask(s, tm.taskId);
-      if (t && isOpen(t)) {
-        s.prompt = { taskId: tm.taskId, round: t.pomodoros + 1, at: endAt };
+      var b = s.settings.autoBreaks ? autoBreakPoint(s, tm) : null;
+      if (b && b.at <= now && b.at < endAt) {
+        startBreak(s, b.at, b.kind, true);
+        return { type: 'break-start', kind: b.kind, at: b.at, auto: true, timerKind: tm.kind };
       }
-      return { type: 'study-end', taskId: tm.taskId, at: endAt };
+      if (endAt > now) return null;
+      return finishTimer(s, tm, endAt);
     }
-    return { type: 'break-end', at: endAt };
+    if (endAt > now) return null;
+    var resumed = !!tm.resume;
+    endBreak(s, endAt);
+    return { type: 'break-end', kind: tm.kind, at: endAt, resumed: resumed, timerKind: resumed ? tm.resume.kind : null };
+  }
+
+  // Called often. Works out everything that happened since the last call from the clock,
+  // even if the app was closed for hours: a finished round counts exactly its planned duration.
+  // Returns the last event (with every event in `all`), or null.
+  function tick(s, now) {
+    var events = [];
+    for (var guard = 0; guard < 400; guard++) {
+      var ev = step(s, now);
+      if (!ev) break;
+      events.push(ev);
+    }
+    if (!events.length) return null;
+    var last = events[events.length - 1];
+    last.all = events;
+    return last;
+  }
+
+  // When tick() will next have something to do (ms since epoch), or null.
+  function nextEventAt(s) {
+    var tm = s.timer;
+    if (!tm || tm.pausedAt != null) return null;
+    var endAt = tm.startedAt + tm.pausedMs + tm.durationMs;
+    if (tm.mode === 'study' && s.settings.autoBreaks) {
+      var b = autoBreakPoint(s, tm);
+      if (b && b.at < endAt) return b.at;
+    }
+    return endAt;
+  }
+
+  function dismissFinished(s) {
+    if (!s.finished) return false;
+    s.finished = null;
+    return true;
   }
 
   function answerDone(s, now) {
@@ -375,7 +637,8 @@
 
   function answerBreak(s, now) {
     if (!s.prompt) return false;
-    return startBreak(s, now);
+    if (s.timer && s.timer.mode === 'break') { s.prompt = null; return true; }
+    return startBreak(s, now, suggestedBreak(s, now), false);
   }
 
   /* ---------------- dates ---------------- */
@@ -411,15 +674,23 @@
   // Recorded sessions plus the round in progress (marked live), so totals update live.
   function liveSessions(s, now) {
     var list = s.sessions.slice();
-    var tm = s.timer;
-    if (tm && tm.mode === 'study') {
+    var tm = studyTimer(s);
+    if (tm) {
       var e = elapsedMs(tm, now);
-      if (e > 0) list.push({ id: 'live', taskId: tm.taskId, start: tm.startedAt, end: now, ms: e, live: true });
+      if (e > 0) {
+        var live = { id: 'live', taskId: tm.taskId, start: tm.startedAt, end: now, ms: e, live: true };
+        if (tm.kind === 'countdown') live.kind = 'countdown';
+        list.push(live);
+      }
     }
     return list;
   }
 
+  // Only finished pomodoros count as pomodoros; countdown time counts as study time only.
+  function isPomodoro(x) { return !x.live && x.kind !== 'countdown'; }
+
   function taskTitle(s, id) {
+    if (id === GENERAL_ID) return 'General study';
     var t = findTask(s, id);
     return t ? t.title : 'Untitled';
   }
@@ -439,8 +710,8 @@
         groups.push(g);
       }
       g.totalMs += x.ms;
-      g.segments.push({ ms: x.ms, live: !!x.live });
-      if (!x.live) { g.pomodoros += 1; count += 1; }
+      g.segments.push({ ms: x.ms, live: !!x.live, countdown: x.kind === 'countdown' });
+      if (isPomodoro(x)) { g.pomodoros += 1; count += 1; }
       total += x.ms;
     });
     return { key: key, tasks: groups, totalMs: total, pomodoros: count };
@@ -448,13 +719,13 @@
 
   function todayPomodoros(s, now) {
     var key = dayKey(now);
-    return s.sessions.filter(function (x) { return dayKey(x.start) === key; }).length;
+    return s.sessions.filter(function (x) { return dayKey(x.start) === key && isPomodoro(x); }).length;
   }
 
   function totals(s, now) {
     var today = dayStart(now);
     var week = weekStart(now);
-    var res = { totalMs: 0, todayMs: 0, weekMs: 0, pomodoros: s.sessions.length, completedTasks: 0 };
+    var res = { totalMs: 0, todayMs: 0, weekMs: 0, pomodoros: s.sessions.filter(isPomodoro).length, completedTasks: 0 };
     liveSessions(s, now).forEach(function (x) {
       res.totalMs += x.ms;
       var d = dayStart(x.start);
@@ -479,7 +750,7 @@
       var it = index[dayKey(x.start)];
       if (!it) return;
       it.ms += x.ms;
-      if (!x.live) it.pomodoros += 1;
+      if (isPomodoro(x)) it.pomodoros += 1;
     });
     return out;
   }
@@ -495,7 +766,7 @@
         list.push(r);
       }
       r.ms += x.ms;
-      if (!x.live) r.pomodoros += 1;
+      if (isPomodoro(x)) r.pomodoros += 1;
     });
     return list.sort(function (a, b) { return b.ms - a.ms; });
   }
@@ -508,7 +779,7 @@
       var r = map[k];
       if (!r) { r = map[k] = { key: k, ts: dayStart(x.start), ms: 0, pomodoros: 0 }; list.push(r); }
       r.ms += x.ms;
-      if (!x.live) r.pomodoros += 1;
+      if (isPomodoro(x)) r.pomodoros += 1;
     });
     return list.sort(function (a, b) { return b.ts - a.ts; });
   }
@@ -910,6 +1181,11 @@
     formatDuration: formatDuration, formatClock: formatClock, formatDayLong: formatDayLong, formatDayMedium: formatDayMedium,
     formatDayShort: formatDayShort, formatWeekday: formatWeekday, formatTime: formatTime, plural: plural,
     seedDemo: seedDemo,
+    SHORT_BREAK_MIN: SHORT_BREAK_MIN, LONG_BREAK_MIN: LONG_BREAK_MIN, BREAK_EVERY_MS: BREAK_EVERY_MS, LONG_AFTER_MS: LONG_AFTER_MS,
+    BREAK_GRACE_MS: BREAK_GRACE_MS, COUNTDOWN_PRESETS: COUNTDOWN_PRESETS, MAX_COUNTDOWN_MIN: MAX_COUNTDOWN_MIN, GENERAL_ID: GENERAL_ID,
+    studyTimer: studyTimer, clampCountdown: clampCountdown, startCountdown: startCountdown, countdownStudied: countdownStudied,
+    breakInfo: breakInfo, suggestedBreak: suggestedBreak, setAutoBreaks: setAutoBreaks, switchCountdownTask: switchCountdownTask,
+    nextEventAt: nextEventAt, dismissFinished: dismissFinished,
     DEFAULT_INTERVALS: DEFAULT_INTERVALS, MAX_INTERVALS: MAX_INTERVALS,
     keyToTs: keyToTs, isDateKey: isDateKey, addDaysKey: addDaysKey, sanitizeIntervals: sanitizeIntervals,
     findEntry: findEntry, planEntries: planEntries, planAdd: planAdd, planUpdate: planUpdate, planDelete: planDelete,

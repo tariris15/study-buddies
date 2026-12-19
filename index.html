@@ -47,7 +47,11 @@
       <div class="stage" id="stage" aria-hidden="true"></div>
       <p class="sr-only" id="stageText"></p>
 
-      <div class="timer-block" id="timerBlock" data-mode="idle">
+      <div class="timer-block" id="timerBlock" data-mode="idle" data-kind="pomodoro">
+        <div class="kind-switch" id="kindSwitch" role="group" aria-label="Timer type">
+          <button type="button" data-kind="pomodoro" aria-pressed="true">Pomodoro</button>
+          <button type="button" data-kind="countdown" aria-pressed="false">Countdown</button>
+        </div>
         <p class="timer-task" id="timerTask">No task selected</p>
         <div class="timer-digits" id="timerDigits" role="timer" aria-live="off" aria-atomic="true">60:00</div>
         <p class="timer-meta" id="timerMeta">Pomodoro 1</p>
@@ -64,12 +68,34 @@
           </label>
         </div>
 
+        <div class="durations" id="cdDurations" role="group" aria-label="Countdown length" hidden>
+          <button type="button" class="chip" data-cd="120" aria-pressed="false">2 h</button>
+          <button type="button" class="chip" data-cd="180" aria-pressed="false">3 h</button>
+          <button type="button" class="chip" data-cd="240" aria-pressed="false">4 h</button>
+          <button type="button" class="chip" data-cd="300" aria-pressed="true">5 h</button>
+          <button type="button" class="chip" data-cd="360" aria-pressed="false">6 h</button>
+          <button type="button" class="chip" data-cd="480" aria-pressed="false">8 h</button>
+          <span class="custom-min cd-custom" id="cdCustom">
+            <label><span class="sr-only">Custom hours, 0 to 16</span><input type="number" id="cdHours" min="0" max="16" step="1" inputmode="numeric" placeholder="0"></label>
+            <span aria-hidden="true">h</span>
+            <label><span class="sr-only">Custom minutes, 0 to 59</span><input type="number" id="cdMins" min="0" max="59" step="1" inputmode="numeric" placeholder="00"></label>
+            <span aria-hidden="true">min</span>
+          </span>
+        </div>
+
         <div class="controls" id="controls">
           <button type="button" class="btn primary big" id="startBtn">Start pomodoro 1</button>
           <button type="button" class="btn primary" id="doneBtn" hidden>Task done</button>
           <button type="button" class="btn" id="pauseBtn" hidden>Pause</button>
           <button type="button" class="btn ghost" id="stopBtn" hidden>Stop round</button>
-          <button type="button" class="btn" id="endBreakBtn" hidden>End break</button>
+          <button type="button" class="btn primary" id="endBreakBtn" hidden>End break</button>
+        </div>
+
+        <div class="prompt" id="finished" role="group" aria-labelledby="finishedText" hidden>
+          <p class="prompt-text" id="finishedText">Countdown finished!</p>
+          <div class="prompt-actions">
+            <button type="button" class="btn primary" id="newCdBtn">New countdown</button>
+          </div>
         </div>
 
         <div class="prompt" id="prompt" role="group" aria-labelledby="promptText" hidden>
@@ -77,9 +103,27 @@
           <div class="prompt-actions">
             <button type="button" class="btn primary" id="yesDoneBtn">Yes, done</button>
             <button type="button" class="btn" id="againBtn">Start pomodoro 2</button>
-            <button type="button" class="btn ghost" id="breakBtn">5 min break</button>
+            <button type="button" class="btn ghost" id="breakBtn">10 min break</button>
           </div>
         </div>
+
+        <section class="breaks" id="breaksBox" aria-labelledby="breaksTitle">
+          <div class="breaks-head">
+            <h3 id="breaksTitle">Breaks</h3>
+            <button type="button" class="switch" id="autoBreakBtn" role="switch" aria-checked="true">
+              <span class="switch-label">Auto breaks</span><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+            </button>
+          </div>
+          <p class="breaks-next" id="breaksNext">Next: 10 min break after 1 h of study</p>
+          <div class="hour-pips" id="hourPips" role="img" aria-label="">
+            <span class="pip"><span></span></span><span class="pip"><span></span></span><span class="pip"><span></span></span><span class="pip long"><span></span></span>
+          </div>
+          <p class="breaks-rule">10 min every hour of study &middot; 20 min after 4 hours</p>
+          <div class="breaks-actions" id="breakActions">
+            <button type="button" class="btn" id="shortBreakBtn">10 min break</button>
+            <button type="button" class="btn" id="longBreakBtn">20 min break</button>
+          </div>
+        </section>
       </div>
     </section>
 
