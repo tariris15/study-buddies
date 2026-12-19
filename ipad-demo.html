@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Study Buddies · iPad demo</title>
+  <style>
+    :root {
+      --font: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+      --green: #23413A; --cream: #FBF1DC; --lamp: #F0C35A; --card: #FBFDF9; --ink: #1F332B; --muted: #5C6F65; --bar: #B4552D;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    body { background: radial-gradient(circle at 50% 30%, #3B4744, #1A201E 70%); font-family: var(--font); color: var(--ink); }
+    button { font: inherit; color: inherit; }
+    [hidden] { display: none !important; }
+    :focus-visible { outline: 3px solid var(--lamp); outline-offset: 3px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+    /* device */
+    .ipad {
+      position: absolute; left: 50%; top: 50%; width: 1228px; height: 868px; padding: 24px;
+      background: #121414; border-radius: 52px; transform-origin: center center;
+      box-shadow: 0 0 0 2px #3A3F3E, 0 30px 80px rgba(0, 0, 0, .55);
+    }
+    .ipad::before { /* front camera */
+      content: ""; position: absolute; top: 9px; left: 50%; width: 7px; height: 7px; margin-left: -3px; border-radius: 50%; background: #2B3433;
+    }
+    .screen { position: relative; width: 1180px; height: 820px; border-radius: 30px; overflow: hidden; background: #FFD9B8; }
+
+    /* home screen */
+    .home { position: absolute; inset: 0; }
+    .wallpaper { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .statusbar {
+      position: absolute; top: 0; left: 0; right: 0; height: 30px; z-index: 5; padding: 0 26px;
+      display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 600; color: #3B2618;
+      pointer-events: none;
+    }
+    .statusbar .left { display: flex; gap: 10px; }
+    .statusbar .right { display: flex; gap: 8px; align-items: center; }
+    .statusbar svg { display: block; }
+    .statusbar.on-app { color: var(--ink); background: #E3ECDF; }
+    .statusbar.on-app.dark { color: #E6EFE8; background: #121D18; }
+
+    .widgets {
+      position: absolute; top: 92px; left: 50%; transform: translateX(-50%);
+      display: grid; grid-template-columns: 364px 364px; gap: 32px;
+    }
+    .col { display: grid; gap: 24px; align-content: start; }
+    .row { display: flex; gap: 24px; }
+    .widget {
+      position: relative; overflow: hidden; border: 0; padding: 16px 18px; text-align: left; cursor: pointer;
+      display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch;
+      border-radius: 24px; box-shadow: 0 10px 30px rgba(120, 60, 20, .22);
+      transition: transform .15s ease;
+    }
+    .widget:active { transform: scale(.97); }
+    .w-small { width: 170px; height: 170px; }
+    .w-medium { width: 364px; height: 170px; }
+    .w-large { width: 364px; height: 364px; }
+    .dark-w { background: var(--green); color: var(--cream); }
+    .light-w { background: var(--card); color: var(--ink); }
+    .w-label { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; opacity: .8; display: flex; align-items: center; gap: 6px; }
+    .w-label .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lamp); }
+    .w-total { font-weight: 750; letter-spacing: -.02em; line-height: 1.05; margin-top: 6px; }
+    .w-small .w-total { font-size: 27px; }
+    .w-small .w-total span { display: block; }
+    .w-medium .w-total { font-size: 32px; }
+    .w-large .w-total { font-size: 40px; color: var(--bar); }
+    .w-lines { margin-top: 10px; display: grid; gap: 3px; font-size: 14px; }
+    .w-lines b { font-weight: 700; }
+    .w-lines span { opacity: .8; }
+    .w-medium .text { position: relative; z-index: 1; max-width: 190px; }
+    .peek { position: absolute; pointer-events: none; }
+    .w-small .peek { right: -2px; bottom: -24px; width: 92px; }
+    .w-small .w-label { font-size: 11px; letter-spacing: .02em; }
+    .w-medium .peek { right: 6px; bottom: -42px; width: 150px; }
+    .w-medium .peek.both { width: 196px; right: -6px; bottom: -36px; }
+    .w-small .peek.both { width: 136px; right: -8px; bottom: -16px; }
+    .peek svg { display: block; width: 100%; height: auto; }
+    .w-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+    .w-stats div { background: #EDF3E9; border-radius: 14px; padding: 8px 10px; min-width: 0; }
+    .w-stats dt { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .w-stats dd { margin: 0; font-size: 15px; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .w-chart { display: flex; align-items: flex-end; gap: 10px; height: 170px; margin-top: 16px; padding-bottom: 20px; position: relative; border-bottom: 1px solid #D6E1D1; }
+    .w-chart .c { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; position: relative; }
+    .w-chart .b { width: 100%; max-width: 30px; background: var(--bar); border-radius: 6px 6px 2px 2px; }
+    .w-chart .c.today .b { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .3); }
+    .w-chart .d { position: absolute; bottom: -20px; font-size: 11px; color: var(--muted); }
+    .w-chart .c.today .d { color: var(--ink); font-weight: 700; }
+
+    /* buddies inside widgets */
+    .buddies .eyes-happy, .buddies .eyes-sleep, .buddies .glasses, .buddies .arms-up,
+    .buddies .zzz, .buddies .snack, .buddies .book-flat, .buddies .heart { display: none; }
+    [data-state="study"] .buddies .glasses { display: inline; }
+    .buddies .eyes-open { transform-box: fill-box; transform-origin: center; animation: blink 5s infinite; }
+    @keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+
+    .dock {
+      position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%);
+      padding: 14px 18px; border-radius: 32px; background: rgba(255, 255, 255, .35);
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); display: flex; gap: 18px;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4);
+    }
+    .app-icon { width: 74px; height: 74px; padding: 0; border: 0; border-radius: 18px; background: none; cursor: pointer; }
+    .app-icon svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 4px 8px rgba(90, 50, 10, .25)); }
+
+    /* the app */
+    .app { position: absolute; inset: 0; background: #E3ECDF; z-index: 4; }
+    .app.dark { background: #121D18; }
+    .app iframe { position: absolute; top: 30px; left: 0; width: 100%; height: calc(100% - 30px); border: 0; display: block; background: transparent; }
+    .app.opening { animation: open .32s cubic-bezier(.2, .8, .2, 1); }
+    @keyframes open { from { transform: scale(.2); opacity: 0; border-radius: 40px; } to { transform: none; opacity: 1; } }
+
+    .home-bar {
+      position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 6;
+      width: 240px; height: 30px; border: 0; background: transparent; cursor: pointer; display: grid; place-items: center;
+    }
+    .home-bar span { width: 150px; height: 5px; border-radius: 3px; background: #1F332B; opacity: .85; }
+    .home-bar.dark span { background: #E6EFE8; }
+
+    .hint {
+      position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 13px; color: rgba(255, 255, 255, .6);
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="ipad" id="ipad">
+    <div class="screen" id="screen">
+      <div class="statusbar" id="statusbar">
+        <div class="left"><span id="sbTime">09:41</span><span id="sbDate">Sat 19 Dec</span></div>
+        <div class="right" aria-hidden="true">
+          <svg width="18" height="13" viewBox="0 0 18 13"><path d="M9 12.5l2.6-3.2a4.2 4.2 0 0 0-5.2 0zM3.6 6.9a8.4 8.4 0 0 1 10.8 0l-1.4 1.7a6.2 6.2 0 0 0-8 0zM.8 3.6a12.8 12.8 0 0 1 16.4 0l-1.4 1.7a10.6 10.6 0 0 0-13.6 0z" fill="currentColor"/></svg>
+          <span>100%</span>
+          <svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".45"/><rect x="2" y="2" width="20" height="9" rx="2" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2z" fill="currentColor" opacity=".45"/></svg>
+        </div>
+      </div>
+
+      <main class="home" id="home" aria-label="Home Screen">
+        <svg class="wallpaper" viewBox="0 0 1180 820" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#F7B89A"/><stop offset=".45" stop-color="#FFD3AE"/><stop offset=".75" stop-color="#FFE6C6"/>
+            </linearGradient>
+            <radialGradient id="sun" cx="50%" cy="50%" r="50%">
+              <stop offset="0" stop-color="#FFF4D6"/><stop offset=".55" stop-color="#FFE2A0" stop-opacity=".9"/><stop offset="1" stop-color="#FFD08A" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <rect width="1180" height="820" fill="url(#sky)"/>
+          <circle cx="860" cy="560" r="220" fill="url(#sun)"/>
+          <circle cx="860" cy="560" r="70" fill="#FFF0C8"/>
+          <path d="M0 600 C180 540 330 560 480 600 S800 640 1180 560 V820 H0Z" fill="#A9D08E"/>
+          <path d="M0 660 C220 610 420 640 620 680 S960 700 1180 640 V820 H0Z" fill="#86BD78"/>
+          <path d="M0 730 C260 690 520 720 760 750 S1040 760 1180 730 V820 H0Z" fill="#669F62"/>
+          <g fill="#FFF7EA" opacity=".8"><ellipse cx="190" cy="120" rx="60" ry="16"/><ellipse cx="240" cy="110" rx="40" ry="18"/><ellipse cx="980" cy="170" rx="70" ry="15"/><ellipse cx="1020" cy="160" rx="38" ry="16"/></g>
+        </svg>
+
+        <div class="widgets">
+          <button type="button" class="widget w-large light-w" id="wLarge"></button>
+          <div class="col">
+            <button type="button" class="widget w-medium dark-w" id="wMedium"></button>
+            <div class="row">
+              <button type="button" class="widget w-small dark-w" id="wSmall"></button>
+            </div>
+          </div>
+        </div>
+
+        <nav class="dock" aria-label="Dock">
+          <button type="button" class="app-icon" id="appIcon" aria-label="Open Study Buddies"></button>
+        </nav>
+      </main>
+
+      <section class="app" id="app" aria-label="Study Buddies app" hidden>
+        <iframe id="frame" title="Study Buddies app"></iframe>
+      </section>
+      <button type="button" class="home-bar" id="homeBar" aria-label="Go to Home Screen" hidden><span></span></button>
+    </div>
+  </div>
+  <p class="hint" id="hint">Tap a widget or the app icon to open the app. Tap the bar at the bottom to go Home.</p>
+
+  <script src="logic.js"></script>
+  <script src="figures.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    var L = window.PomoLogic, F = window.Figures;
+    var KEY = 'studyBuddies.demo.v1';
+    var $ = function (id) { return document.getElementById(id); };
+    var dark = window.matchMedia && matchMedia('(prefers-color-scheme: dark)');
+
+    /* scale the iPad to the window */
+    function fit() {
+      var s = Math.min((innerWidth - 24) / 1228, (innerHeight - 40) / 868);
+      $('ipad').style.transform = 'translate(-50%, -50%) translateY(-10px) scale(' + Math.max(0.2, s) + ')';
+    }
+    addEventListener('resize', fit);
+    fit();
+
+    /* status bar clock */
+    function clock() {
+      var now = new Date();
+      $('sbTime').textContent = L.formatTime(now.getTime());
+      $('sbDate').textContent = L.formatDayShort(now.getTime());
+    }
+
+    /* data: the demo key, seeded on first use, never the real one */
+    function load() {
+      var raw = null;
+      try { raw = localStorage.getItem(KEY); } catch (e) { raw = null; }
+      if (raw == null) {
+        var s = L.seedDemo(Date.now());
+        try { localStorage.setItem(KEY, L.serialize(s)); } catch (e) {}
+        return s;
+      }
+      return L.parse(raw);
+    }
+
+    function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+    var last = { sig: null, char: null };
+    function render() {
+      var now = Date.now();
+      var s = load();
+      var tm = s.timer;
+      var studying = !!(tm && tm.mode === 'study' && L.remainingMs(tm, now) > 0);
+      var tot = L.totals(s, now);
+      var series = L.dailySeries(s, 7, now);
+      var ch = s.settings.character;
+      var sig = JSON.stringify([tot, series.map(function (x) { return Math.floor(x.ms / 60000); }), ch, studying]);
+      clock();
+      if (sig === last.sig) return;
+      last.sig = sig;
+      var buddy = F.standalone(ch);
+      var peekCls = 'peek' + (ch === 'both' ? ' both' : '');
+      var state = studying ? 'study' : 'idle';
+      var total = L.formatDuration(tot.totalMs);
+      var split = total.replace(' h ', ' h|').split('|');
+
+      $('wSmall').setAttribute('data-state', state);
+      $('wSmall').setAttribute('aria-label', 'Total study time: ' + total + '. Open Study Buddies.');
+      $('wSmall').innerHTML =
+        '<div class="w-label" aria-hidden="true"><span class="dot"></span>Total study time</div>' +
+        '<div class="w-total" aria-hidden="true">' + split.map(function (p) { return '<span>' + esc(p) + '</span>'; }).join('') + '</div>' +
+        '<div class="' + peekCls + '">' + buddy + '</div>';
+
+      $('wMedium').setAttribute('data-state', state);
+      $('wMedium').setAttribute('aria-label', 'Total study time: ' + total + '. Today ' + L.formatDuration(tot.todayMs) + ', this week ' + L.formatDuration(tot.weekMs) + '. Open Study Buddies.');
+      $('wMedium').innerHTML =
+        '<div class="text" aria-hidden="true"><div class="w-label"><span class="dot"></span>Total study time</div>' +
+        '<div class="w-total">' + esc(total) + '</div>' +
+        '<div class="w-lines"><div><span>Today</span> <b>' + esc(L.formatDuration(tot.todayMs)) + '</b></div>' +
+        '<div><span>This week</span> <b>' + esc(L.formatDuration(tot.weekMs)) + '</b></div></div></div>' +
+        '<div class="' + peekCls + '">' + buddy + '</div>';
+
+      var max = Math.max(30 * 60000, series.reduce(function (m, x) { return Math.max(m, x.ms); }, 0));
+      var today = L.dayStart(now);
+      $('wLarge').setAttribute('aria-label', 'Total study time: ' + total + '. Today ' + L.formatDuration(tot.todayMs) + ', this week ' + L.formatDuration(tot.weekMs) + ', ' + L.plural(tot.pomodoros, 'pomodoro') + '. Open Study Buddies.');
+      $('wLarge').innerHTML =
+        '<div aria-hidden="true"><div class="w-label"><span class="dot"></span>Total study time</div>' +
+        '<div class="w-total">' + esc(total) + '</div>' +
+        '<dl class="w-stats"><div><dt>Today</dt><dd>' + esc(L.formatDuration(tot.todayMs)) + '</dd></div>' +
+        '<div><dt>This week</dt><dd>' + esc(L.formatDuration(tot.weekMs)) + '</dd></div>' +
+        '<div><dt>Pomodoros</dt><dd>' + tot.pomodoros + '</dd></div></dl>' +
+        '<div class="w-chart">' + series.map(function (x) {
+          return '<div class="c' + (x.ts === today ? ' today' : '') + '"><div class="b" style="height:' + (x.ms ? Math.max(3, x.ms / max * 100) : 0).toFixed(1) + '%"></div><span class="d">' + esc(L.formatWeekday(x.ts)) + '</span></div>';
+        }).join('') + '</div></div>';
+    }
+
+    /* open / close the app */
+    var app = $('app'), frame = $('frame');
+    function openApp() {
+      if (!frame.getAttribute('src')) frame.setAttribute('src', 'index.html?demo');
+      var isDark = dark && dark.matches;
+      app.classList.toggle('dark', isDark);
+      $('statusbar').classList.add('on-app');
+      $('statusbar').classList.toggle('dark', isDark);
+      $('homeBar').classList.toggle('dark', isDark);
+      app.hidden = false;
+      app.classList.remove('opening'); void app.offsetWidth; app.classList.add('opening');
+      $('home').setAttribute('aria-hidden', 'true');
+      $('home').inert = true;
+      $('homeBar').hidden = false;
+      $('hint').textContent = 'Tap the bar at the bottom of the iPad to go back to the Home Screen.';
+      setTimeout(function () { try { frame.focus(); } catch (e) {} }, 50);
+    }
+    function goHome() {
+      app.hidden = true;
+      $('statusbar').classList.remove('on-app', 'dark');
+      $('home').removeAttribute('aria-hidden');
+      $('home').inert = false;
+      $('homeBar').hidden = true;
+      $('hint').textContent = 'Tap a widget or the app icon to open the app.';
+      render();
+      $('appIcon').focus();
+    }
+    ['wSmall', 'wMedium', 'wLarge', 'appIcon'].forEach(function (id) { $(id).addEventListener('click', openApp); });
+    $('homeBar').addEventListener('click', goHome);
+
+    $('appIcon').innerHTML = F.appIcon();
+    addEventListener('storage', function (e) { if (e.key === KEY || e.key === null) render(); });
+    setInterval(render, 1000);
+    render();
+  })();
+  </script>
+</body>
+</html>

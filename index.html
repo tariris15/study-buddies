@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#E3ECDF" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121D18" media="(prefers-color-scheme: dark)">
+  <title>Study Buddies · Pomodoro</title>
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Study Buddies">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" id="skipLink" href="#tasks">Skip to tasks</a>
+
+  <header class="topbar">
+    <h1 class="brand"><span class="brand-icon" id="brandIcon" aria-hidden="true"></span>Study Buddies <span class="brand-sub">Pomodoro</span></h1>
+    <div class="top-actions">
+      <span class="demo-badge" id="demoBadge" hidden>Demo data</span>
+      <button type="button" class="btn small" id="resetDemo" hidden>Reset</button>
+      <button type="button" class="btn small" id="soundBtn">Sound on</button>
+    </div>
+  </header>
+
+  <nav class="view-tabs" aria-label="Views">
+    <a href="#" class="view-tab" data-view="pomodoro" aria-current="page">Pomodoro<span class="tab-pill" id="tabTimer" hidden></span></a>
+    <a href="#plan" class="view-tab" data-view="plan">My study plan<span class="tab-pill due" id="planBadge" hidden></span></a>
+  </nav>
+
+  <main class="layout" id="pomodoroView">
+    <!-- Scene + timer -->
+    <section class="card scene-card" id="scene" data-state="idle" data-char="both" aria-labelledby="sceneStatus">
+      <div class="scene-head">
+        <h2 class="scene-status" id="sceneStatus">Ready to study</h2>
+        <div class="char-switch" role="group" aria-label="Study buddy">
+          <button type="button" data-char="chipmunk" aria-pressed="false">Chipmunk</button>
+          <button type="button" data-char="trex" aria-pressed="false">T-Rex</button>
+          <button type="button" data-char="both" aria-pressed="true">Both</button>
+        </div>
+      </div>
+
+      <div class="stage" id="stage" aria-hidden="true"></div>
+      <p class="sr-only" id="stageText"></p>
+
+      <div class="timer-block" id="timerBlock" data-mode="idle">
+        <p class="timer-task" id="timerTask">No task selected</p>
+        <div class="timer-digits" id="timerDigits" role="timer" aria-live="off" aria-atomic="true">60:00</div>
+        <p class="timer-meta" id="timerMeta">Pomodoro 1</p>
+
+        <div class="durations" id="durations" role="group" aria-label="Pomodoro length in minutes">
+          <button type="button" class="chip" data-min="15" aria-pressed="false">15</button>
+          <button type="button" class="chip" data-min="30" aria-pressed="false">30</button>
+          <button type="button" class="chip" data-min="45" aria-pressed="false">45</button>
+          <button type="button" class="chip" data-min="60" aria-pressed="true">60</button>
+          <label class="custom-min">
+            <span class="sr-only">Custom length in minutes, 1 to 240</span>
+            <input type="number" id="customMin" min="1" max="240" step="1" inputmode="numeric" placeholder="Custom">
+            <span aria-hidden="true">min</span>
+          </label>
+        </div>
+
+        <div class="controls" id="controls">
+          <button type="button" class="btn primary big" id="startBtn">Start pomodoro 1</button>
+          <button type="button" class="btn primary" id="doneBtn" hidden>Task done</button>
+          <button type="button" class="btn" id="pauseBtn" hidden>Pause</button>
+          <button type="button" class="btn ghost" id="stopBtn" hidden>Stop round</button>
+          <button type="button" class="btn" id="endBreakBtn" hidden>End break</button>
+        </div>
+
+        <div class="prompt" id="prompt" role="group" aria-labelledby="promptText" hidden>
+          <p class="prompt-text" id="promptText">Time's up.</p>
+          <div class="prompt-actions">
+            <button type="button" class="btn primary" id="yesDoneBtn">Yes, done</button>
+            <button type="button" class="btn" id="againBtn">Start pomodoro 2</button>
+            <button type="button" class="btn ghost" id="breakBtn">5 min break</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tasks -->
+    <section class="card tasks-card" id="tasks" aria-labelledby="tasksTitle" tabindex="-1">
+      <h2 id="tasksTitle">Tasks</h2>
+      <form class="add-form" id="addForm" autocomplete="off">
+        <label class="sr-only" for="newTask">New task</label>
+        <input type="text" id="newTask" placeholder="e.g. Read chapter 1" maxlength="120" enterkeyhint="done">
+        <button type="submit" class="btn primary">Add</button>
+      </form>
+      <ul class="task-list" id="taskList" aria-label="Open tasks"></ul>
+      <p class="empty" id="tasksEmpty">No tasks yet. Add what you want to study.</p>
+
+      <div class="done-block" id="doneBlock">
+        <h3 id="doneTitle">Done today</h3>
+        <ul class="task-list done-list" id="doneList" aria-labelledby="doneTitle"></ul>
+        <p class="empty small" id="doneEmpty">Finished tasks will show up here.</p>
+      </div>
+    </section>
+
+    <!-- Studied today -->
+    <section class="card today-card" id="todayCard" aria-labelledby="todayTitle">
+      <div class="card-head">
+        <h2 id="todayTitle">Studied today</h2>
+        <div class="day-nav">
+          <button type="button" class="icon-btn" id="prevDay" aria-label="Previous day">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button type="button" class="btn small" id="todayBtn">Today</button>
+          <button type="button" class="icon-btn" id="nextDay" aria-label="Next day">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </div>
+      <p class="day-label" id="dayLabel" tabindex="-1" aria-live="polite"></p>
+      <p class="day-total" id="dayTotal"></p>
+      <ul class="study-list" id="studyList"></ul>
+      <p class="empty" id="studyEmpty">No study time on this day.</p>
+    </section>
+
+    <!-- Total study time -->
+    <section class="card total-card" aria-labelledby="totalTitle">
+      <h2 id="totalTitle">Total study time</h2>
+      <p class="big-total" id="bigTotal">0 min</p>
+      <p class="total-sub" id="totalSub"></p>
+      <dl class="kpis">
+        <div><dt>Today</dt><dd id="kToday">0 min</dd></div>
+        <div><dt>This week</dt><dd id="kWeek">0 min</dd></div>
+      </dl>
+
+      <div class="chart-head">
+        <h3 id="chartTitle">Study per day</h3>
+        <div class="seg-toggle" role="group" aria-label="Chart range">
+          <button type="button" data-days="7" aria-pressed="true">7 days</button>
+          <button type="button" data-days="30" aria-pressed="false">30 days</button>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <div class="chart-axis" id="chartAxis" aria-hidden="true"></div>
+        <div class="chart" id="chart" role="group" aria-labelledby="chartTitle"></div>
+        <div class="chart-tip" id="chartTip" role="tooltip" hidden></div>
+      </div>
+
+      <details class="table-box">
+        <summary>Time per task</summary>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col">Task</th><th scope="col" class="num">Pomodoros</th><th scope="col" class="num">Time</th></tr></thead>
+            <tbody id="perTaskBody"></tbody>
+          </table>
+        </div>
+      </details>
+      <details class="table-box">
+        <summary>Time per day</summary>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col">Day</th><th scope="col" class="num">Pomodoros</th><th scope="col" class="num">Time</th></tr></thead>
+            <tbody id="perDayBody"></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+  </main>
+
+
+  <!-- ============ My study plan ============ -->
+  <main class="plan-layout" id="planView" aria-labelledby="planHeading" hidden>
+    <h2 class="sr-only" id="planHeading" tabindex="-1">My study plan</h2>
+
+    <section class="card exams-card" aria-labelledby="examsTitle">
+      <div class="card-head">
+        <h2 id="examsTitle">Exams</h2>
+        <span class="muted small-text" id="examCount"></span>
+      </div>
+      <form class="plan-form" id="examForm" autocomplete="off" novalidate>
+        <label class="field grow">
+          <span>Exam name</span>
+          <input type="text" id="examName" placeholder="e.g. Biology" maxlength="80">
+        </label>
+        <label class="field">
+          <span>Exam date</span>
+          <input type="date" id="examDate" min="1970-01-01" max="9999-12-31">
+        </label>
+        <button type="submit" class="btn primary">Add exam</button>
+      </form>
+      <p class="field-msg" id="examMsg" aria-live="polite"></p>
+      <ul class="exam-list" id="examList"></ul>
+      <p class="empty" id="examEmpty">No exams yet. Add one to see how many days are left.</p>
+    </section>
+
+    <section class="card log-card" aria-labelledby="logTitle">
+      <div class="card-head">
+        <h2 id="logTitle">Study log</h2>
+        <span class="muted small-text" id="logCount"></span>
+      </div>
+      <p class="card-sub">Write down what you study each day. Reviews are scheduled for you.</p>
+      <form class="plan-form" id="planForm" autocomplete="off" novalidate>
+        <label class="field">
+          <span>Date</span>
+          <input type="date" id="planDate" min="1970-01-01" max="9999-12-31" required>
+        </label>
+        <label class="field grow">
+          <span>What I studied</span>
+          <input type="text" id="planTopic" list="topicSuggestions" placeholder="e.g. Photosynthesis" maxlength="120" required>
+        </label>
+        <button type="submit" class="btn primary">Add</button>
+      </form>
+      <p class="field-msg" id="planMsg" aria-live="polite"></p>
+      <datalist id="topicSuggestions"></datalist>
+      <div class="table-scroll log-scroll">
+        <table class="plan-table">
+          <thead><tr><th scope="col">Date</th><th scope="col">Topic</th><th scope="col" class="num">Reviews</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody id="planBody"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="planEmpty">Nothing logged yet. Add the first topic you studied.</p>
+    </section>
+
+    <section class="card review-card" aria-labelledby="reviewTitle">
+      <h2 id="reviewTitle">Spaced repetition</h2>
+      <p class="review-summary" id="reviewSummary"></p>
+      <fieldset class="intervals">
+        <legend>Review after (days from studying)</legend>
+        <div class="interval-list" id="intervalList"></div>
+        <div class="interval-actions">
+          <button type="button" class="btn small" id="addInterval">Add a review</button>
+          <button type="button" class="btn small ghost-btn" id="resetIntervals">Reset to 1, 3, 6, 9</button>
+        </div>
+        <p class="field-msg" id="intervalMsg" aria-live="polite"></p>
+      </fieldset>
+      <label class="switch-row">
+        <input type="checkbox" id="showCompleted">
+        <span>Show completed topics</span>
+      </label>
+      <div class="table-scroll review-scroll">
+        <table class="review-table">
+          <thead><tr><th scope="col">Topic</th><th scope="col">Review days</th></tr></thead>
+          <tbody id="reviewBody"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="reviewEmpty"></p>
+    </section>
+
+    <section class="card calendar-card" aria-labelledby="calTitle">
+      <div class="card-head">
+        <h2 id="calTitle">Calendar</h2>
+        <div class="day-nav">
+          <button type="button" class="icon-btn" id="prevMonth" aria-label="Previous month">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button type="button" class="btn small" id="thisMonth">This month</button>
+          <button type="button" class="icon-btn" id="nextMonth" aria-label="Next month">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="cal-title-row">
+        <p class="cal-month" id="calMonth" aria-live="polite"></p>
+        <div class="cal-jump" role="group" aria-label="Go to month">
+          <label class="sr-only" for="calMonthSel">Month</label>
+          <select id="calMonthSel"></select>
+          <label class="sr-only" for="calYearInput">Year</label>
+          <input type="number" id="calYearInput" min="1970" max="9999" step="1" inputmode="numeric">
+          <button type="button" class="btn small" id="calGo">Go</button>
+        </div>
+      </div>
+      <ul class="cal-legend" aria-label="Legend">
+        <li><span class="ev ev-studied">Studied</span></li>
+        <li><span class="ev ev-review">Review</span></li>
+        <li><span class="ev ev-review st-overdue">Review overdue</span></li>
+        <li><span class="ev ev-review st-done">Review done</span></li>
+        <li><span class="ev ev-exam">Exam</span></li>
+      </ul>
+      <div class="cal-layout">
+        <table class="cal" aria-labelledby="calMonth">
+          <thead><tr id="calHead"></tr></thead>
+          <tbody id="calBody"></tbody>
+        </table>
+        <div class="day-detail" id="dayDetail" aria-labelledby="detailTitle">
+          <h3 id="detailTitle" tabindex="-1"></h3>
+          <ul class="detail-list" id="detailList"></ul>
+          <p class="empty small" id="detailEmpty">Nothing planned on this day.</p>
+          <button type="button" class="btn small" id="logOnDay">Log a topic on this day</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Day pop-up: a bigger view of one calendar day -->
+  <dialog class="day-dialog" id="dayDialog" aria-labelledby="dlgTitle">
+    <div class="dlg-inner">
+      <div class="dlg-head">
+        <button type="button" class="icon-btn" id="dlgPrev" aria-label="Previous day">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="dlg-titles">
+          <p class="dlg-kicker" id="dlgKicker"></p>
+          <h2 id="dlgTitle"></h2>
+          <p class="dlg-summary" id="dlgSummary"></p>
+        </div>
+        <button type="button" class="icon-btn" id="dlgNext" aria-label="Next day">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button type="button" class="icon-btn dlg-close" id="dlgClose" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="dlg-body">
+        <section class="dlg-section" id="dlgExamsBox" aria-labelledby="dlgExamsTitle">
+          <h3 id="dlgExamsTitle">Exam</h3>
+          <ul class="dlg-exams" id="dlgExams"></ul>
+        </section>
+        <section class="dlg-section" id="dlgReviewsBox" aria-labelledby="dlgReviewsTitle">
+          <h3 id="dlgReviewsTitle">To review</h3>
+          <ul class="dlg-list" id="dlgReviews"></ul>
+        </section>
+        <section class="dlg-section" id="dlgStudiedBox" aria-labelledby="dlgStudiedTitle">
+          <h3 id="dlgStudiedTitle">Studied</h3>
+          <ul class="dlg-list" id="dlgStudied"></ul>
+        </section>
+        <p class="dlg-empty" id="dlgEmpty">Nothing planned on this day.</p>
+        <form class="dlg-form" id="dlgForm" autocomplete="off" novalidate>
+          <label for="dlgTopic">Log a topic studied on this day</label>
+          <div class="dlg-form-row">
+            <input type="text" id="dlgTopic" list="topicSuggestions" placeholder="e.g. Photosynthesis" maxlength="120">
+            <button type="submit" class="btn primary">Add</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <span id="toastText"></span>
+    <button type="button" class="btn small" id="undoBtn">Undo</button>
+  </div>
+  <div class="sr-only" id="announcer" aria-live="assertive" aria-atomic="true"></div>
+
+  <script src="logic.js"></script>
+  <script src="figures.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
