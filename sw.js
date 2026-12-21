@@ -1,8 +1,8 @@
 /* sw.js — keeps Study Buddies working offline once it has been opened from a website. */
-var CACHE = 'study-buddies-v8';
+var CACHE = 'study-buddies-v9';
 var FILES = [
   './', './index.html', './style.css', './logic.js', './figures.js', './app.js', './manifest.webmanifest',
-  './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'
+  './icons/squirrel-180.png', './icons/squirrel-192.png', './icons/squirrel-512.png', './icons/squirrel-maskable-512.png'
 ];
 
 self.addEventListener('install', function (e) {
@@ -15,17 +15,20 @@ self.addEventListener('activate', function (e) {
   }).then(function () { return self.clients.claim(); }));
 });
 
-// Answer from the cache straight away, refresh the cache in the background (new versions arrive on the next launch).
+// Online: take the newest files from the website (so a new upload shows at once) and keep a copy.
+// Offline, or if the website takes more than 4 seconds: answer with the saved copy.
 self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(caches.open(CACHE).then(function (cache) {
-    return cache.match(e.request, { ignoreSearch: true }).then(function (hit) {
-      var fresh = fetch(e.request).then(function (res) {
-        if (res && res.ok) cache.put(e.request, res.clone());
-        return res;
-      }).catch(function () { return hit; });
-      return hit || fresh;
+    var saved = function () { return cache.match(e.request, { ignoreSearch: true }); };
+    var net = fetch(e.request.url, { cache: 'no-cache' }).then(function (res) {
+      if (res && res.ok) cache.put(e.request, res.clone());
+      return res;
     });
+    var slow = new Promise(function (resolve) {
+      setTimeout(function () { saved().then(function (hit) { if (hit) resolve(hit); }); }, 4000);
+    });
+    return Promise.race([net.catch(function () { return saved().then(function (hit) { return hit || Promise.reject(new Error('offline')); }); }), slow]);
   }));
 });
 
