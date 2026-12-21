@@ -1,7 +1,7 @@
 // Study Buddies: today's study time on the Home Screen.
-// The Study Buddies app (Settings > Home Screen widget) sends a few numbers to a private ntfy.sh topic;
-// this widget reads the last message there. No task names travel, only minutes.
-const FEED = "https://ntfy.sh/sb-cr0frj13v8vhk9toq4h3ox/json?poll=1&since=12h";
+// The Study Buddies app (Settings > Home Screen widget) sends a few numbers to a small service on its own
+// Netlify website; this widget reads the latest ones there. No task names travel, only minutes.
+const FEED = "https://frabjous-dolphin-816952.netlify.app/api/study/sb-cr0frj13v8vhk9toq4h3ox";
 const MIN = 60000;
 
 const P = (light, dark) => ({ light, dark });
@@ -127,20 +127,13 @@ widget = {
   async load(ctx) {
     const r = await fetch(FEED);
     if (!r.ok) throw new Error("HTTP " + r.status + " for study time: " + (await r.text()).slice(0, 200));
-    let best = null;
-    for (const line of (await r.text()).split("\n")) {
-      if (!line.trim()) continue;
-      let m, d;
-      try { m = JSON.parse(line); } catch (e) { continue; }
-      if (!m || m.event !== "message" || typeof m.message !== "string") continue;
-      try { d = JSON.parse(m.message); } catch (e) { continue; }
-      if (!d || d.v !== 1 || typeof d.day !== "string" || typeof d.at !== "number") continue;
-      if (!best || d.at >= best.at) best = d;
-    }
+    const d = await r.json();
+    // before the app's first send the website answers { v: 1, none: true }: keep the empty state
+    if (!d || d.v !== 1 || typeof d.day !== "string" || typeof d.at !== "number") return;
     const old = ctx.state.data;
-    if (best && (!old || best.at >= old.at)) {
-      ctx.state.data = { day: best.day, at: best.at, today: num(best.today), run: num(best.run), pomos: num(best.pomos), total: num(best.total),
-        week: (Array.isArray(best.week) ? best.week : []).slice(0, 7).map(x => num(x)), hours: (Array.isArray(best.hours) ? best.hours : []).slice(0, 24).map(x => num(x)) };
+    if (!old || d.at >= old.at) {
+      ctx.state.data = { day: d.day, at: d.at, today: num(d.today), run: num(d.run), pomos: num(d.pomos), total: num(d.total),
+        week: (Array.isArray(d.week) ? d.week : []).slice(0, 7).map(x => num(x)), hours: (Array.isArray(d.hours) ? d.hours : []).slice(0, 24).map(x => num(x)) };
     }
   },
   // A picture when the running timer ends (the count stops there) and at the next midnights.
