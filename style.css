@@ -299,7 +299,9 @@ button, input { font: inherit; color: inherit; }
 [data-state="cheer"] .buddies .arms-up { display: inline; }
 [data-state="cheer"] .buddies .arms-down { display: none; }
 [data-char="both"][data-state="break"] .buddies .heart,
-[data-char="both"][data-state="cheer"] .buddies .heart { display: inline; }
+[data-char="both"][data-state="cheer"] .buddies .heart,
+[data-char="lab"][data-state="break"] .buddies .heart,
+[data-char="lab"][data-state="cheer"] .buddies .heart { display: inline; }
 
 /* lamp */
 .scene-svg .beam, .scene-svg .glow { opacity: 0; transition: opacity .6s ease; }
@@ -318,17 +320,17 @@ button, input { font: inherit; color: inherit; }
 .buddies .wave-r { transform-origin: left bottom; }
 
 .buddies .eyes-open { animation: blink 5.5s infinite; }
-.buddies .fig-trex .eyes-open { animation-delay: 1.7s; }
+.buddies .fig-trex .eyes-open, .buddies .fig-sloth .eyes-open { animation-delay: 1.7s; }
 [data-state="study"] .buddies .look { animation: read 2.4s ease-in-out infinite; }
-[data-state="study"] .buddies .fig-trex .look { animation-delay: -.9s; }
+[data-state="study"] .buddies .fig-trex .look, [data-state="study"] .buddies .fig-sloth .look { animation-delay: -.9s; }
 [data-state="paused"] .buddies .nod { animation: nod 3.2s ease-in-out infinite; }
 .buddies .zzz .z { animation: zfloat 2.4s ease-in-out infinite; }
 .buddies .zzz .z2 { animation-delay: .8s; }
 .buddies .zzz .z3 { animation-delay: 1.6s; }
 [data-state="break"] .buddies .munch { animation: munch .8s ease-in-out infinite; }
-[data-state="break"] .buddies .fig-trex .munch { animation-delay: -.4s; }
+[data-state="break"] .buddies .fig-trex .munch, [data-state="break"] .buddies .fig-sloth .munch { animation-delay: -.4s; }
 [data-state="cheer"] .buddies .fig-back { animation: hop .55s ease-in-out infinite; }
-[data-state="cheer"] .buddies .fig-trex { animation-delay: -.27s; }
+[data-state="cheer"] .buddies .fig-trex, [data-state="cheer"] .buddies .fig-sloth { animation-delay: -.27s; }
 [data-state="cheer"] .buddies .wave-l { animation: waveL .55s ease-in-out infinite; }
 [data-state="cheer"] .buddies .wave-r { animation: waveR .55s ease-in-out infinite; }
 .buddies .beat { animation: beat 1s ease-in-out infinite; }

@@ -232,7 +232,7 @@
       if (sig === last.sig) return;
       last.sig = sig;
       var buddy = F.standalone(ch);
-      var peekCls = 'peek' + (ch === 'both' ? ' both' : '');
+      var peekCls = 'peek' + (ch === 'both' || ch === 'lab' ? ' both' : '');
       var state = studying ? 'study' : 'idle';
       var total = L.formatDuration(tot.totalMs);
       var split = total.replace(' h ', ' h|').split('|');

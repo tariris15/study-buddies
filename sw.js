@@ -1,5 +1,5 @@
 /* sw.js — keeps Study Buddies working offline once it has been opened from a website. */
-var CACHE = 'study-buddies-v13';
+var CACHE = 'study-buddies-v14';
 var FILES = [
   './', './index.html', './style.css', './logic.js', './figures.js', './app.js', './manifest.webmanifest',
   './icons/team-180.png', './icons/team-192.png', './icons/team-512.png', './icons/team-maskable-512.png'

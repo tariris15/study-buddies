@@ -221,6 +221,8 @@ test('state round-trips and survives garbage', () => {
   assert.deepEqual(back, s);
   assert.deepEqual(L.parse('not json'), L.createState());
   assert.equal(L.parse('{"settings":{"character":"dragon"}}').settings.character, 'both');
+  // the Siri & Giulia pair is kept too
+  assert.equal(L.parse('{"settings":{"character":"lab"}}').settings.character, 'lab');
 });
 
 test('demo data is plausible', () => {

@@ -24,7 +24,7 @@
   var MAX_COUNTDOWN_MIN = 16 * 60;
   var GENERAL_ID = 'general';  // countdown time with no task selected
   var PRESETS = [15, 30, 45, 60];
-  var CHARACTERS = ['chipmunk', 'trex', 'both'];
+  var CHARACTERS = ['chipmunk', 'trex', 'both', 'lab'];
   var THEMES = ['system', 'light', 'dark'];
   var DEFAULT_INTERVALS = [1, 3, 6, 9];   // spaced repetition: days after studying
   var MAX_INTERVALS = 8;
