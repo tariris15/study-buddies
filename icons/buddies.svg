@@ -37,6 +37,13 @@
   <!-- paws -->
   <ellipse cx="138" cy="340" rx="17" ry="14" fill="#C8642A"/>
   <ellipse cx="184" cy="348" rx="17" ry="14" fill="#C8642A"/>
+  <!-- stethoscope: tube round the neck, ear tubes on one side, chest piece on the other -->
+  <path d="M196 336 C 186 320, 184 306, 186 298 C 214 320, 252 312, 268 284 C 290 314, 288 348, 266 366" fill="none" stroke="#2B3A55" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M196 334 C 192 346, 186 352, 184 362 M196 334 C 202 346, 210 352, 212 362" fill="none" stroke="#B8C0CA" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="184" cy="364" r="6.5" fill="#2B3A55"/><circle cx="212" cy="364" r="6.5" fill="#2B3A55"/>
+  <circle cx="262" cy="384" r="24" fill="#8C96A3"/>
+  <circle cx="262" cy="384" r="17" fill="#DCE2E8"/>
+  <circle cx="256" cy="378" r="5" fill="#fff" opacity=".9"/>
 </g>
   <g transform="translate(266 170) scale(1.16)">
   <!-- tail -->
