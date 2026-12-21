@@ -630,3 +630,33 @@ test('appearance: automatic, light or dark, saved with the other settings', () =
   assert.equal(r.settings.notify, true);
   assert.equal(L.normalize({ settings: { theme: 'neon' } }).settings.theme, 'system');
 });
+
+test('widget: today in seconds, live end of the timer, week and hours, quiet signature', () => {
+  const s = L.createState();
+  const t = L.addTask(s, 'Physics', T0);
+  L.startTimer(s, t.id, 25, T0);
+  const p = L.widgetPayload(s, T0 + 10 * MIN);
+  assert.equal(p.day, L.dayKey(T0));
+  assert.equal(p.today, 600);
+  assert.equal(p.run, T0 + 25 * MIN);
+  assert.equal(p.week.length, 7);
+  assert.equal(p.week[6], 10);
+  assert.equal(p.hours.length, 24);
+  assert.equal(p.hours.reduce((a, b) => a + b, 0), 10);
+  assert.ok(!('title' in p) && !JSON.stringify(p).includes('Physics'), 'no task names');
+  // the signature does not change while the timer simply runs
+  assert.equal(L.widgetSignature(s, T0 + 10 * MIN), L.widgetSignature(s, T0 + 12 * MIN));
+  const running = L.widgetSignature(s, T0 + 12 * MIN);
+  L.pauseTimer(s, T0 + 12 * MIN);
+  assert.notEqual(L.widgetSignature(s, T0 + 13 * MIN), running);
+  assert.equal(L.widgetPayload(s, T0 + 13 * MIN).run, 0);
+  assert.equal(L.widgetPayload(s, T0 + 13 * MIN).today, 720);
+  L.resumeTimer(s, T0 + 20 * MIN);
+  assert.equal(L.widgetPayload(s, T0 + 20 * MIN).run, T0 + 33 * MIN);
+  L.tick(s, T0 + 34 * MIN);
+  const done = L.widgetPayload(s, T0 + 34 * MIN);
+  assert.equal(done.run, 0);
+  assert.equal(done.today, 1500);
+  assert.equal(done.pomos, 1);
+  assert.ok(JSON.stringify(done).length < 1000);
+});

@@ -1153,3 +1153,4 @@ i.dot-exam { background: var(--scene); box-shadow: 0 0 0 1.5px var(--lamp); }
   .theme-sub { display: none; }
 }
 .set-switch:disabled { opacity: .45; cursor: not-allowed; }
+.set-status { margin-top: 4px; font-weight: 650; color: var(--text); }

@@ -42,7 +42,7 @@
       prompt: null,
       finished: null,
       cycle: { rounds: 0, lastStudyAt: null },   // timers finished since the last long break
-      settings: { sound: true, character: 'both', autoBreaks: true, timerKind: 'pomodoro', countdownMin: 300, theme: 'system', notify: false },
+      settings: { sound: true, character: 'both', autoBreaks: true, timerKind: 'pomodoro', countdownMin: 300, theme: 'system', notify: false, widgetSync: false },
       plan: { entries: [], intervals: DEFAULT_INTERVALS.slice(), exams: [], memo: '' },
       career: { courses: [], grades: [], schedule: [] }
     };
@@ -161,6 +161,7 @@
       if (typeof raw.settings.sound === 'boolean') s.settings.sound = raw.settings.sound;
       if (THEMES.indexOf(raw.settings.theme) >= 0) s.settings.theme = raw.settings.theme;
       if (typeof raw.settings.notify === 'boolean') s.settings.notify = raw.settings.notify;
+      if (typeof raw.settings.widgetSync === 'boolean') s.settings.widgetSync = raw.settings.widgetSync;
       if (CHARACTERS.indexOf(raw.settings.character) >= 0) s.settings.character = raw.settings.character;
       if (typeof raw.settings.autoBreaks === 'boolean') s.settings.autoBreaks = raw.settings.autoBreaks;
       if (raw.settings.timerKind === 'countdown') s.settings.timerKind = 'countdown';
@@ -1348,6 +1349,36 @@
     };
   }
 
+  /* ---- Home Screen widget: the few numbers it shows (no task names, nothing else) ---- */
+
+  // The end of the study timer that is running now (0 when paused, on a break or idle).
+  function studyRunEnd(s, now) {
+    var tm = s.timer && s.timer.mode === 'study' ? s.timer : null;
+    if (!tm || tm.pausedAt != null) return 0;
+    var end = tm.startedAt + tm.pausedMs + tm.durationMs;
+    return end > now ? end : 0;
+  }
+
+  // today: seconds studied today up to `at`; while `run` is set the widget keeps counting until then.
+  // week: minutes for each of the last 7 days (today last); hours: minutes in each hour of today.
+  function widgetPayload(s, now) {
+    var tot = totals(s, now);
+    return {
+      v: 1, day: dayKey(now), at: now, today: Math.round(tot.todayMs / 1000), run: studyRunEnd(s, now),
+      pomos: todayPomodoros(s, now), total: Math.round(tot.totalMs / MINUTE),
+      week: dailySeries(s, 7, now).map(function (d) { return Math.round(d.ms / MINUTE); }),
+      hours: hourlySeries(s, now, now).map(function (h) { return Math.round(h.ms / MINUTE); })
+    };
+  }
+
+  // Changes only when something worth sending changes (not every minute while a timer runs).
+  function widgetSignature(s, now) {
+    var key = dayKey(now), rec = 0;
+    s.sessions.forEach(function (x) { if (dayKey(x.start) === key) rec += x.ms; });
+    var tm = s.timer && s.timer.mode === 'study' ? s.timer : null;
+    return [key, Math.round(rec / MINUTE), studyRunEnd(s, now), tm && tm.pausedAt != null ? 'p' + Math.round(elapsedMs(tm, now) / 1000) : '', todayPomodoros(s, now)].join('|');
+  }
+
   /* ---- exam schedule: the dates (sessions) you plan to sit, with bookings ---- */
 
   var SCHED_KINDS = ['written', 'oral', 'both', 'other'];
@@ -1620,7 +1651,7 @@
     findExam: findExam, examAdd: examAdd, examUpdate: examUpdate, examDelete: examDelete, examRestore: examRestore,
     setMemo: setMemo, MEMO_MAX: MEMO_MAX, COURSE_STATUSES: COURSE_STATUSES, STATUS_LABELS: STATUS_LABELS, cleanCfu: cleanCfu,
     parseGrade: parseGrade, formatGrade: formatGrade, shortGrade: shortGrade, findCourse: findCourse, findGrade: findGrade,
-    setTheme: setTheme, THEMES: THEMES,
+    setTheme: setTheme, THEMES: THEMES, widgetPayload: widgetPayload, widgetSignature: widgetSignature, studyRunEnd: studyRunEnd,
     scheduleAdd: scheduleAdd, scheduleUpdate: scheduleUpdate, scheduleSetStatus: scheduleSetStatus, scheduleDelete: scheduleDelete,
     scheduleRestore: scheduleRestore, scheduleList: scheduleList, scheduleSummary: scheduleSummary, findSession: findSession, cleanTime: cleanTime,
     SCHED_KINDS: SCHED_KINDS, SCHED_KIND_LABELS: SCHED_KIND_LABELS, SCHED_STATUSES: SCHED_STATUSES, SCHED_STATUS_LABELS: SCHED_STATUS_LABELS,

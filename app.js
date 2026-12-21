@@ -86,7 +86,7 @@
    'resetIntervals', 'intervalMsg', 'showCompleted', 'reviewBody', 'reviewEmpty', 'prevMonth', 'thisMonth', 'nextMonth',
    'calMonth', 'calHead', 'calBody', 'detailTitle', 'detailList', 'detailEmpty', 'logOnDay',
    'examForm', 'examName', 'examDate', 'examMsg', 'examList', 'examEmpty', 'examCount', 'calMonthSel', 'calYearInput', 'calGo',
-   'settingsBtn', 'settingsDialog', 'setClose', 'setSound', 'setNotify', 'setNotifyNote',
+   'settingsBtn', 'settingsDialog', 'setClose', 'setSound', 'setNotify', 'setNotifyNote', 'setWidget', 'setWidgetStatus',
    'dayDialog', 'dlgPrev', 'dlgNext', 'dlgClose', 'dlgKicker', 'dlgTitle', 'dlgSummary', 'dlgExamsBox', 'dlgExams',
    'dlgReviewsBox', 'dlgReviews', 'dlgStudiedBox', 'dlgStudied', 'dlgEmpty', 'dlgForm', 'dlgTopic',
    'kindSwitch', 'cdDurations', 'cdHours', 'cdMins', 'cdCustom', 'finished', 'finishedText', 'newCdBtn',
@@ -806,14 +806,53 @@
     var on = !!state.settings.notify && perm === 'granted';
     el.setNotify.setAttribute('aria-checked', String(on));
     el.setNotify.disabled = perm === 'unsupported';
+    el.setWidget.setAttribute('aria-checked', String(!!state.settings.widgetSync));
+    el.setWidget.disabled = DEMO;
+    setText(el.setWidgetStatus, DEMO ? 'Not in demo mode.' : !state.settings.widgetSync ? 'Off.'
+      : widgetSync.status === 'ok' ? 'On. Last sent at ' + L.formatTime(widgetSync.sentAt) + '.'
+      : widgetSync.status === 'offline' ? 'On, but no connection: it will send again when you are online.'
+      : widgetSync.status === 'refused' ? 'On, but ntfy.sh did not accept the data from this app, so the widget is not updated.'
+      : widgetSync.status ? 'On, but sending failed (' + widgetSync.status + ').' : 'On.');
     setText(el.setNotifyNote, perm === 'unsupported'
       ? 'This browser cannot show notifications here. On iPad, open the app from its Home Screen icon (iPadOS 16.4 or later).'
       : perm === 'denied' ? 'Notifications are blocked. Allow them in the device settings, then try again.'
       : 'Shown when a timer or break ends while the app is open in the background. They cannot arrive once the app is closed.');
   }
 
+  /* ---------------- Home Screen widget: send today's study time ---------------- */
+  // The widget (made in the Claude app) reads the last message of this private ntfy.sh topic.
+  var WIDGET_URL = 'https://ntfy.sh/sb-cr0frj13v8vhk9toq4h3ox';
+  var WIDGET_RESEND_MS = 6 * 60 * 60 * 1000; // ntfy.sh keeps a message for 12 hours
+  var widgetSync = { sig: null, at: 0, wait: null, status: '', sentAt: 0 };
+
+  function syncWidget(force) {
+    if (DEMO || !state.settings.widgetSync || typeof fetch !== 'function') return;
+    var now = Date.now();
+    var sig = L.widgetSignature(state, now);
+    if (!force && sig === widgetSync.sig && now - widgetSync.at < WIDGET_RESEND_MS) return;
+    var wait = widgetSync.at + 15000 - now; // at most one message every 15 s
+    if (wait > 0 && !force) {
+      if (!widgetSync.wait) widgetSync.wait = setTimeout(function () { widgetSync.wait = null; syncWidget(false); }, wait);
+      return;
+    }
+    widgetSync.sig = sig;
+    widgetSync.at = now;
+    var body = JSON.stringify(L.widgetPayload(state, now));
+    fetch(WIDGET_URL, { method: 'POST', body: body, keepalive: true }).then(function (r) {
+      widgetSync.status = r.ok ? 'ok' : 'HTTP ' + r.status;
+      if (r.ok) widgetSync.sentAt = now; else widgetSync.sig = null;
+      renderSettings();
+    }, function () {
+      // a refused request looks the same as no connection to the page: tell them apart by onLine
+      widgetSync.status = navigator.onLine === false ? 'offline' : 'refused';
+      widgetSync.sig = null;
+      renderSettings();
+    });
+  }
+
   function renderAll() {
     var now = Date.now();
+    syncWidget(false);
     renderSettings();
     renderTimer(now);
     renderTasks(now);
@@ -2266,6 +2305,16 @@
     mutate(function (s) { s.settings.sound = !s.settings.sound; });
     if (state.settings.sound) chime('break');
   });
+  el.setWidget.addEventListener('click', function () {
+    if (DEMO) return;
+    var on = !state.settings.widgetSync;
+    widgetSync.sig = null; widgetSync.at = 0;
+    mutate(function (s) { s.settings.widgetSync = on; }); // sends at once when turned on
+    announce(on ? 'Widget on: your study time is sent to the widget.' : 'Widget off: nothing more is sent.');
+  });
+  window.addEventListener('online', function () { syncWidget(true); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') syncWidget(false); });
+
   el.setNotify.addEventListener('click', function () {
     if (!notifySupported()) return;
     if (state.settings.notify && Notification.permission === 'granted') {
@@ -2356,6 +2405,7 @@
     renderTimer(now);
     renderDay(now);
     renderTotals(now);
+    if (state.settings.widgetSync && now - widgetSync.at > WIDGET_RESEND_MS) syncWidget(false);
   }
 
   var worker = null;

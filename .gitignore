@@ -1,2 +1,10 @@
 study-buddies-netlify.zip
 shots/
+study-widget/*.svg
+study-widget/preview.json
+study-widget/index.html
+study-widget/start.js
+study-widget/replies.json
+study-widget/review.json
+study-widget/.rounds.json
+study-widget/kept/

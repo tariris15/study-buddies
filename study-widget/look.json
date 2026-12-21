@@ -1,0 +1,59 @@
+{
+  "level": 3,
+  "use": "personal",
+  "core": "Today's total study time from the Study Buddies app, live while a timer runs; today's pomodoros; the last 7 days",
+  "asked": "",
+  "theme": false,
+  "build": "water",
+  "things": ["desk lamp with its pool of light", "open notebook page", "hourglass", "pomodoro kitchen timer", "library desk", "wall clock with 24 hour ring"],
+  "ideas": [
+    {
+      "name": "Lamp light pool",
+      "body": "deep green desk at night, a warm yellow pool of light whose width grows with today's minutes",
+      "holds": "big hours and minutes in the pool, pomodoros under it, 7 day bars on the desk edge",
+      "detail": "no lamp drawing, only the light shape",
+      "own": false,
+      "ground": "#23413A #2E5048 #F0C35A #FBF1DC, dark #162A25",
+      "type": "rounded",
+      "rows": "none; week as 7 bars named by weekday",
+      "fit": 4,
+      "calm": false
+    },
+    {
+      "name": "Day ring",
+      "body": "a 24 hour ring on pale sage, study hours filled in terracotta",
+      "holds": "today's total in the ring centre, filled arcs are the hours studied",
+      "detail": "no week history in small",
+      "own": false,
+      "ground": "#E3ECDF #FBFDF9 #B4552D #1F332B, dark #121D18",
+      "type": "rounded",
+      "rows": "hourly arcs",
+      "fit": 3,
+      "calm": false
+    },
+    {
+      "name": "Notebook tally",
+      "body": "lined notebook page, tomato-red tally marks for pomodoros, margin line",
+      "holds": "today's time as the headline, one tally per pomodoro",
+      "detail": "no chart in small",
+      "own": false,
+      "ground": "#FFFDF5 #E8E2D0 #C8432B #2B2B2B, dark #1E1D1A",
+      "type": "default",
+      "rows": "one line per day of the week",
+      "fit": 3,
+      "calm": false
+    },
+    {
+      "name": "Plain card",
+      "body": "white card, ink and grey text, terracotta for the clock icon and the week bars",
+      "holds": "today's total as the big number, pomodoros and week below",
+      "detail": "no motif",
+      "own": false,
+      "ground": "#FFFFFF #F2F2F2 #B4552D #1C1C1E, dark #1C1C1E",
+      "type": "rounded",
+      "rows": "none",
+      "fit": 4,
+      "calm": true
+    }
+  ]
+}
