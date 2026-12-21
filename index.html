@@ -14,6 +14,16 @@
   <meta name="apple-mobile-web-app-title" content="Study Buddies">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="style.css">
+  <script>
+    // apply the light/dark choice from Settings before the page is drawn (no flash)
+    (function () {
+      try {
+        var key = /[?&]demo(=|&|$)/.test(location.search) ? 'studyBuddies.demo.v1' : 'studyBuddies.v1';
+        var t = ((JSON.parse(localStorage.getItem(key) || '{}') || {}).settings || {}).theme;
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <a class="skip-link" id="skipLink" href="#tasks">Skip to tasks</a>
@@ -24,6 +34,10 @@
       <span class="demo-badge" id="demoBadge" hidden>Demo data</span>
       <button type="button" class="btn small" id="resetDemo" hidden>Reset</button>
       <button type="button" class="btn small" id="soundBtn">Sound on</button>
+      <button type="button" class="btn small settings-btn" id="settingsBtn" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="3.2" stroke-dasharray="3.38 3.38"/><circle cx="12" cy="12" r="6.4" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        <span class="settings-label">Settings</span>
+      </button>
     </div>
   </header>
 
@@ -546,6 +560,61 @@
       </div>
     </details>
   </main>
+
+  <!-- Settings -->
+  <dialog class="day-dialog settings-dialog" id="settingsDialog" aria-labelledby="setTitle">
+    <div class="dlg-inner">
+      <div class="dlg-head set-head">
+        <h2 id="setTitle">Settings</h2>
+        <button type="button" class="icon-btn dlg-close" id="setClose" aria-label="Close settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="dlg-body set-body">
+        <fieldset class="set-group">
+          <legend>Appearance</legend>
+          <div class="theme-options">
+            <label class="theme-option">
+              <input type="radio" name="theme" value="system">
+              <span class="theme-preview auto" aria-hidden="true"><span></span><span></span></span>
+              <span class="theme-name"><span class="tab-long">Automatic</span><span class="tab-short">Auto</span></span>
+              <span class="theme-sub">Like your device</span>
+            </label>
+            <label class="theme-option">
+              <input type="radio" name="theme" value="light">
+              <span class="theme-preview light" aria-hidden="true"><span></span><span></span></span>
+              <span class="theme-name">Light</span>
+              <span class="theme-sub">Always light</span>
+            </label>
+            <label class="theme-option">
+              <input type="radio" name="theme" value="dark">
+              <span class="theme-preview dark" aria-hidden="true"><span></span><span></span></span>
+              <span class="theme-name">Dark</span>
+              <span class="theme-sub">Always dark</span>
+            </label>
+          </div>
+        </fieldset>
+        <div class="set-group set-row">
+          <div>
+            <h3 class="set-title" id="setSoundTitle">Sound</h3>
+            <p class="set-sub">A soft chime when a timer or break ends.</p>
+          </div>
+          <button type="button" class="switch set-switch" id="setSound" role="switch" aria-checked="true" aria-labelledby="setSoundTitle">
+            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+          </button>
+        </div>
+        <div class="set-group set-row">
+          <div>
+            <h3 class="set-title" id="setNotifyTitle">Notifications</h3>
+            <p class="set-sub" id="setNotifyNote"></p>
+          </div>
+          <button type="button" class="switch set-switch" id="setNotify" role="switch" aria-checked="false" aria-labelledby="setNotifyTitle" aria-describedby="setNotifyNote">
+            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </dialog>
 
   <!-- Day pop-up: a bigger view of one calendar day -->
   <dialog class="day-dialog" id="dayDialog" aria-labelledby="dlgTitle">

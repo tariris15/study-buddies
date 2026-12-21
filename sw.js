@@ -1,5 +1,5 @@
 /* sw.js — keeps Study Buddies working offline once it has been opened from a website. */
-var CACHE = 'study-buddies-v5';
+var CACHE = 'study-buddies-v6';
 var FILES = [
   './', './index.html', './style.css', './logic.js', './figures.js', './app.js', './manifest.webmanifest',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'
@@ -26,5 +26,14 @@ self.addEventListener('fetch', function (e) {
       }).catch(function () { return hit; });
       return hit || fresh;
     });
+  }));
+});
+
+// tapping a notification brings the app to the front
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) if ('focus' in list[i]) return list[i].focus();
+    return self.clients.openWindow ? self.clients.openWindow('./') : null;
   }));
 });

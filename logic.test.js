@@ -616,3 +616,17 @@ test('exam schedule: dates, booking deadlines, filters and status', () => {
   assert.equal(L.scheduleList(r, T0, 'all').length, 4);
   assert.equal(L.findSession(r, b.id).notes, 'Room 4');
 });
+
+test('appearance: automatic, light or dark, saved with the other settings', () => {
+  const s = L.createState();
+  assert.equal(s.settings.theme, 'system');
+  assert.equal(s.settings.notify, false);
+  assert.ok(L.setTheme(s, 'dark'));
+  assert.equal(L.setTheme(s, 'dark'), false);
+  assert.equal(L.setTheme(s, 'purple'), false);
+  s.settings.notify = true;
+  const r = L.parse(L.serialize(s));
+  assert.equal(r.settings.theme, 'dark');
+  assert.equal(r.settings.notify, true);
+  assert.equal(L.normalize({ settings: { theme: 'neon' } }).settings.theme, 'system');
+});

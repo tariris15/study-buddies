@@ -86,6 +86,7 @@
    'resetIntervals', 'intervalMsg', 'showCompleted', 'reviewBody', 'reviewEmpty', 'prevMonth', 'thisMonth', 'nextMonth',
    'calMonth', 'calHead', 'calBody', 'detailTitle', 'detailList', 'detailEmpty', 'logOnDay',
    'examForm', 'examName', 'examDate', 'examMsg', 'examList', 'examEmpty', 'examCount', 'calMonthSel', 'calYearInput', 'calGo',
+   'settingsBtn', 'settingsDialog', 'setClose', 'setSound', 'setNotify', 'setNotifyNote',
    'dayDialog', 'dlgPrev', 'dlgNext', 'dlgClose', 'dlgKicker', 'dlgTitle', 'dlgSummary', 'dlgExamsBox', 'dlgExams',
    'dlgReviewsBox', 'dlgReviews', 'dlgStudiedBox', 'dlgStudied', 'dlgEmpty', 'dlgForm', 'dlgTopic',
    'kindSwitch', 'cdDurations', 'cdHours', 'cdMins', 'cdCustom', 'finished', 'finishedText', 'newCdBtn',
@@ -192,6 +193,20 @@
     if (lastRecent) chime(lastRecent.type === 'study-end' || lastRecent.type === 'countdown-end' ? 'end' : 'break');
     var text = eventText(ev);
     if (text) announce(text);
+    if (lastRecent && text) notify(text);
+  }
+
+  // A system notification when a timer or break ends while the app is in the background
+  // (only while the app is still running: browsers do not run it once it is closed).
+  function notifySupported() { return 'Notification' in window; }
+  function notify(text) {
+    if (!state.settings.notify || !notifySupported() || Notification.permission !== 'granted') return;
+    if (document.visibilityState === 'visible' && document.hasFocus()) return; // the app is in front: sound and screen are enough
+    var opts = { body: text, tag: 'study-buddies-timer', renotify: true, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
+    var plain = function () { try { new Notification('Study Buddies', opts); } catch (e) {} };
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.ready.then(function (reg) { return reg.showNotification('Study Buddies', opts); }).catch(plain);
+    } else plain();
   }
 
   /* ---------------- derived helpers ---------------- */
@@ -767,9 +782,34 @@
   }
   function hideTip() { el.chartTip.hidden = true; }
 
+  var THEME_COLORS = { light: '#E3ECDF', dark: '#121D18' };
+  var themeMetas = Array.prototype.slice.call(document.querySelectorAll('meta[name="theme-color"]'));
+  themeMetas.forEach(function (m) { m.setAttribute('data-auto', m.getAttribute('content')); });
+  function applyTheme(theme) {
+    var root = document.documentElement;
+    if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+    else root.removeAttribute('data-theme');
+    themeMetas.forEach(function (m) {
+      m.setAttribute('content', THEME_COLORS[theme] || m.getAttribute('data-auto'));
+    });
+  }
+
   function renderSettings() {
     setText(el.soundBtn, state.settings.sound ? 'Sound on' : 'Sound off');
     el.soundBtn.setAttribute('aria-label', state.settings.sound ? 'Sound on. Turn sound off' : 'Sound off. Turn sound on');
+    applyTheme(state.settings.theme);
+    Array.prototype.forEach.call(el.settingsDialog.querySelectorAll('input[name="theme"]'), function (r) {
+      r.checked = r.value === state.settings.theme;
+    });
+    el.setSound.setAttribute('aria-checked', String(!!state.settings.sound));
+    var perm = notifySupported() ? Notification.permission : 'unsupported';
+    var on = !!state.settings.notify && perm === 'granted';
+    el.setNotify.setAttribute('aria-checked', String(on));
+    el.setNotify.disabled = perm === 'unsupported';
+    setText(el.setNotifyNote, perm === 'unsupported'
+      ? 'This browser cannot show notifications here. On iPad, open the app from its Home Screen icon (iPadOS 16.4 or later).'
+      : perm === 'denied' ? 'Notifications are blocked. Allow them in the device settings, then try again.'
+      : 'Shown when a timer or break ends while the app is open in the background. They cannot arrive once the app is closed.');
   }
 
   function renderAll() {
@@ -2197,6 +2237,45 @@
     b.addEventListener('click', function () {
       var c = b.getAttribute('data-char');
       mutate(function (s) { s.settings.character = c; });
+    });
+  });
+
+  /* settings dialog */
+  function openSettings() {
+    renderSettings();
+    if (typeof el.settingsDialog.showModal === 'function') el.settingsDialog.showModal();
+    else el.settingsDialog.setAttribute('open', '');
+    var checked = el.settingsDialog.querySelector('input[name="theme"]:checked');
+    (checked || el.setClose).focus();
+  }
+  function closeSettings() {
+    if (typeof el.settingsDialog.close === 'function') el.settingsDialog.close();
+    else { el.settingsDialog.removeAttribute('open'); el.settingsBtn.focus(); }
+  }
+  el.settingsBtn.addEventListener('click', openSettings);
+  el.setClose.addEventListener('click', closeSettings);
+  el.settingsDialog.addEventListener('close', function () { el.settingsBtn.focus(); });
+  el.settingsDialog.addEventListener('click', function (e) { if (e.target === el.settingsDialog) closeSettings(); });
+  el.settingsDialog.addEventListener('change', function (e) {
+    if (e.target.name !== 'theme') return;
+    var t = e.target.value;
+    mutate(function (s) { return L.setTheme(s, t); });
+    announce(t === 'system' ? 'Appearance follows your device.' : t === 'dark' ? 'Dark mode on.' : 'Light mode on.');
+  });
+  el.setSound.addEventListener('click', function () {
+    mutate(function (s) { s.settings.sound = !s.settings.sound; });
+    if (state.settings.sound) chime('break');
+  });
+  el.setNotify.addEventListener('click', function () {
+    if (!notifySupported()) return;
+    if (state.settings.notify && Notification.permission === 'granted') {
+      mutate(function (s) { s.settings.notify = false; });
+      return;
+    }
+    var ask = Notification.permission === 'granted' ? Promise.resolve('granted') : Promise.resolve(Notification.requestPermission());
+    ask.then(function (perm) {
+      mutate(function (s) { s.settings.notify = perm === 'granted'; });
+      announce(perm === 'granted' ? 'Notifications on.' : 'Notifications are not allowed.');
     });
   });
 

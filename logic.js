@@ -25,6 +25,7 @@
   var GENERAL_ID = 'general';  // countdown time with no task selected
   var PRESETS = [15, 30, 45, 60];
   var CHARACTERS = ['chipmunk', 'trex', 'both'];
+  var THEMES = ['system', 'light', 'dark'];
   var DEFAULT_INTERVALS = [1, 3, 6, 9];   // spaced repetition: days after studying
   var MAX_INTERVALS = 8;
 
@@ -41,7 +42,7 @@
       prompt: null,
       finished: null,
       cycle: { rounds: 0, lastStudyAt: null },   // timers finished since the last long break
-      settings: { sound: true, character: 'both', autoBreaks: true, timerKind: 'pomodoro', countdownMin: 300 },
+      settings: { sound: true, character: 'both', autoBreaks: true, timerKind: 'pomodoro', countdownMin: 300, theme: 'system', notify: false },
       plan: { entries: [], intervals: DEFAULT_INTERVALS.slice(), exams: [], memo: '' },
       career: { courses: [], grades: [], schedule: [] }
     };
@@ -158,6 +159,8 @@
     }
     if (raw.settings && typeof raw.settings === 'object') {
       if (typeof raw.settings.sound === 'boolean') s.settings.sound = raw.settings.sound;
+      if (THEMES.indexOf(raw.settings.theme) >= 0) s.settings.theme = raw.settings.theme;
+      if (typeof raw.settings.notify === 'boolean') s.settings.notify = raw.settings.notify;
       if (CHARACTERS.indexOf(raw.settings.character) >= 0) s.settings.character = raw.settings.character;
       if (typeof raw.settings.autoBreaks === 'boolean') s.settings.autoBreaks = raw.settings.autoBreaks;
       if (raw.settings.timerKind === 'countdown') s.settings.timerKind = 'countdown';
@@ -1117,6 +1120,13 @@
   var PROGRAMME_MAX = 1000;
   var MAX_CFU = 60;
 
+  // Appearance: follow the device ('system'), or always light / always dark.
+  function setTheme(s, theme) {
+    if (THEMES.indexOf(theme) < 0 || s.settings.theme === theme) return false;
+    s.settings.theme = theme;
+    return true;
+  }
+
   function cleanCfu(v) {
     if (v === '' || v == null) return null;
     var n = Number(v);
@@ -1610,6 +1620,7 @@
     findExam: findExam, examAdd: examAdd, examUpdate: examUpdate, examDelete: examDelete, examRestore: examRestore,
     setMemo: setMemo, MEMO_MAX: MEMO_MAX, COURSE_STATUSES: COURSE_STATUSES, STATUS_LABELS: STATUS_LABELS, cleanCfu: cleanCfu,
     parseGrade: parseGrade, formatGrade: formatGrade, shortGrade: shortGrade, findCourse: findCourse, findGrade: findGrade,
+    setTheme: setTheme, THEMES: THEMES,
     scheduleAdd: scheduleAdd, scheduleUpdate: scheduleUpdate, scheduleSetStatus: scheduleSetStatus, scheduleDelete: scheduleDelete,
     scheduleRestore: scheduleRestore, scheduleList: scheduleList, scheduleSummary: scheduleSummary, findSession: findSession, cleanTime: cleanTime,
     SCHED_KINDS: SCHED_KINDS, SCHED_KIND_LABELS: SCHED_KIND_LABELS, SCHED_STATUSES: SCHED_STATUSES, SCHED_STATUS_LABELS: SCHED_STATUS_LABELS,
