@@ -1,5 +1,5 @@
 /* sw.js — keeps Study Buddies working offline once it has been opened from a website. */
-var CACHE = 'study-buddies-v9';
+var CACHE = 'study-buddies-v10';
 var FILES = [
   './', './index.html', './style.css', './logic.js', './figures.js', './app.js', './manifest.webmanifest',
   './icons/squirrel-180.png', './icons/squirrel-192.png', './icons/squirrel-512.png', './icons/squirrel-maskable-512.png'
@@ -18,7 +18,8 @@ self.addEventListener('activate', function (e) {
 // Online: take the newest files from the website (so a new upload shows at once) and keep a copy.
 // Offline, or if the website takes more than 4 seconds: answer with the saved copy.
 self.addEventListener('fetch', function (e) {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
+  var url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.indexOf('/api/') >= 0) return;
   e.respondWith(caches.open(CACHE).then(function (cache) {
     var saved = function () { return cache.match(e.request, { ignoreSearch: true }); };
     var net = fetch(e.request.url, { cache: 'no-cache' }).then(function (res) {

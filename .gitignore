@@ -8,3 +8,6 @@ study-widget/replies.json
 study-widget/review.json
 study-widget/.rounds.json
 study-widget/kept/
+node_modules/
+dist/
+.netlify/

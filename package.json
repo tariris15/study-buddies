@@ -1,0 +1,11 @@
+{
+  "name": "study-buddies",
+  "private": true,
+  "description": "Study Buddies Pomodoro app; the widget service runs as a Netlify Function.",
+  "scripts": {
+    "test": "node --test logic.test.js relay.test.mjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.15"
+  }
+}

@@ -1,0 +1,18 @@
+# Netlify builds the site from this repository: it copies only the app's files into dist/
+# (tests, notes and the widget source stay out) and deploys the widget service in netlify/functions.
+[build]
+  command = "rm -rf dist && mkdir dist && cp -r index.html style.css logic.js figures.js app.js manifest.webmanifest sw.js ipad-demo.html icons dist/"
+  publish = "dist"
+
+[functions]
+  directory = "netlify/functions"
+
+# the service worker and the page must always be checked for a newer version
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"

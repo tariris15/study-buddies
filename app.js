@@ -811,7 +811,9 @@
     setText(el.setWidgetStatus, DEMO ? 'Not in demo mode.' : !state.settings.widgetSync ? 'Off.'
       : widgetSync.status === 'ok' ? 'On. Last sent at ' + L.formatTime(widgetSync.sentAt) + '.'
       : widgetSync.status === 'offline' ? 'On, but no connection: it will send again when you are online.'
-      : widgetSync.status === 'refused' ? 'On, but ntfy.sh did not accept the data from this app, so the widget is not updated.'
+      : widgetSync.status === 'local' ? 'On, but it only works when the app is opened from your Netlify website.'
+      : widgetSync.status === 'missing' ? 'On, but your website has no widget service yet: it comes with the GitHub link in Netlify.'
+      : widgetSync.status === 'refused' ? 'On, but your website did not answer, so the widget is not updated.'
       : widgetSync.status ? 'On, but sending failed (' + widgetSync.status + ').' : 'On.');
     setText(el.setNotifyNote, perm === 'unsupported'
       ? 'This browser cannot show notifications here. On iPad, open the app from its Home Screen icon (iPadOS 16.4 or later).'
@@ -820,9 +822,10 @@
   }
 
   /* ---------------- Home Screen widget: send today's study time ---------------- */
-  // The widget (made in the Claude app) reads the last message of this private ntfy.sh topic.
-  var WIDGET_URL = 'https://ntfy.sh/sb-cr0frj13v8vhk9toq4h3ox';
-  var WIDGET_RESEND_MS = 6 * 60 * 60 * 1000; // ntfy.sh keeps a message for 12 hours
+  // The app sends a few numbers to the small service on its own website (netlify/functions/study.mjs);
+  // the widget made in the Claude app reads them there under the same private code.
+  var WIDGET_URL = 'api/study/sb-cr0frj13v8vhk9toq4h3ox';
+  var WIDGET_RESEND_MS = 6 * 60 * 60 * 1000; // resend now and then, so a missed message is put right
   var widgetSync = { sig: null, at: 0, wait: null, status: '', sentAt: 0 };
 
   function syncWidget(force) {
@@ -835,15 +838,15 @@
       if (!widgetSync.wait) widgetSync.wait = setTimeout(function () { widgetSync.wait = null; syncWidget(false); }, wait);
       return;
     }
+    if (!/^https?:$/.test(location.protocol)) { widgetSync.status = 'local'; return; }
     widgetSync.sig = sig;
     widgetSync.at = now;
     var body = JSON.stringify(L.widgetPayload(state, now));
-    fetch(WIDGET_URL, { method: 'POST', body: body, keepalive: true }).then(function (r) {
-      widgetSync.status = r.ok ? 'ok' : 'HTTP ' + r.status;
+    fetch(WIDGET_URL, { method: 'POST', body: body, keepalive: true, headers: { 'Content-Type': 'application/json' } }).then(function (r) {
+      widgetSync.status = r.ok ? 'ok' : r.status === 404 || r.status === 405 ? 'missing' : 'HTTP ' + r.status;
       if (r.ok) widgetSync.sentAt = now; else widgetSync.sig = null;
       renderSettings();
     }, function () {
-      // a refused request looks the same as no connection to the page: tell them apart by onLine
       widgetSync.status = navigator.onLine === false ? 'offline' : 'refused';
       widgetSync.sig = null;
       renderSettings();
