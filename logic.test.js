@@ -537,3 +537,43 @@ test('memo and study time per hour of the day', () => {
   assert.equal(h2[11].ms, 30 * MIN);
   assert.equal(h2.reduce((a, x) => a + x.ms, 0), 60 * MIN);
 });
+
+test('a grade written on a passed exam counts in the averages', () => {
+  const s = L.createState();
+  // added straight as passed, with its result
+  const a = L.courseAdd(s, { name: 'Anatomy', cfu: 9, status: 'passed', grade: '28', date: '2026-06-20' }, T0);
+  assert.equal(L.gradeList(s).length, 1);
+  let st = L.gradeStats(s);
+  assert.equal(st.weighted, 28);
+  assert.equal(st.cfu, 9);
+  assert.equal(L.gradeList(s)[0].date, '2026-06-20');
+  // marked as passed later, by editing it
+  const b = L.courseAdd(s, { name: 'Genetics', cfu: 6, status: 'studying' }, T0 + 1);
+  assert.deepEqual(L.passedWithoutGrade(s), []);
+  L.courseUpdate(s, b.id, { status: 'passed' }, T0 + 2);
+  assert.deepEqual(L.passedWithoutGrade(s).map(c => c.name), ['Genetics']);
+  L.courseUpdate(s, b.id, { status: 'passed', grade: '30L/30' }, T0 + 3);
+  assert.deepEqual(L.passedWithoutGrade(s), []);
+  st = L.gradeStats(s);
+  assert.equal(st.exams, 2);
+  assert.equal(L.formatAverage(st.weighted), '28.80'); // (28*9 + 30*6) / 15
+  assert.equal(L.formatAverage(st.arithmetic), '29.00');
+  // editing the grade again updates the same entry, renaming keeps it attached
+  L.courseUpdate(s, a.id, { name: 'Human anatomy', cfu: 12, grade: '27/30' }, T0 + 4);
+  const g = L.gradeFor(s, 'Human anatomy');
+  assert.equal(g.grade, 27);
+  assert.equal(g.cfu, 12);
+  assert.equal(L.gradeList(s).length, 2);
+  // a grade needs CFU; text that is not a grade changes nothing
+  const c = L.courseAdd(s, { name: 'Ethics', status: 'passed', grade: '25' }, T0 + 5);
+  assert.equal(L.gradeFor(s, 'Ethics'), null);
+  L.courseUpdate(s, c.id, { cfu: 3, grade: 'great' }, T0 + 6);
+  assert.equal(L.gradeFor(s, 'Ethics'), null);
+  L.courseUpdate(s, c.id, { grade: '25' }, T0 + 7);
+  assert.equal(L.gradeFor(s, 'Ethics').grade, 25);
+  // not passed: a grade field is ignored
+  L.courseAdd(s, { name: 'Logic', cfu: 6, status: 'todo', grade: '30' }, T0 + 8);
+  assert.equal(L.gradeFor(s, 'Logic'), null);
+  assert.deepEqual(L.parseGrade('28/30'), { grade: 28, honours: false, pass: false });
+  assert.deepEqual(L.parseGrade('30 e lode/30'), { grade: 30, honours: true, pass: false });
+});

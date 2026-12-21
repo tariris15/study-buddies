@@ -1140,6 +1140,7 @@
     var t = String(text == null ? '' : text).trim().toLowerCase().replace(/\s+/g, ' ');
     if (!t) return null;
     if (/^(pass|passed|p|idoneo|idonea|idoneit[aà]|approved|ok)$/.test(t)) return { grade: null, honours: false, pass: true };
+    t = t.replace(/\s*\/\s*30\s*(l|e lode|lode|cum laude)?$/, function (x, h) { return h ? ' ' + h : ''; }).trim();
     var m = t.match(/^(\d{1,2})\s*(l|\+|e lode|lode|cum laude|with honours|with honors)?$/);
     if (!m) return null;
     var n = Number(m[1]);
@@ -1170,12 +1171,36 @@
     };
     if (gradeFor(s, name)) c.status = 'passed';
     s.career.courses.push(c);
+    setCourseGrade(s, c, name, f.grade, now);
     return c;
   }
 
-  function courseUpdate(s, id, f) {
+  // A grade written on a passed exam goes to "My grades" (so it counts in the averages):
+  // it updates the grade already there for that exam, or adds a new one. Empty text leaves it alone.
+  function setCourseGrade(s, c, oldName, text, now) {
+    if (c.status !== 'passed' || text == null || String(text).trim() === '') return false;
+    var g = parseGrade(text);
+    if (!g || !c.cfu) return false;
+    var x = gradeFor(s, oldName) || gradeFor(s, c.name);
+    if (!x) {
+      x = { id: newId(s, 'g'), name: c.name, cfu: c.cfu, grade: null, honours: false, pass: false,
+        date: c.date || '', createdAt: now, deleted: false };
+      s.career.grades.push(x);
+    }
+    x.name = c.name; x.cfu = c.cfu; x.grade = g.grade; x.honours = g.honours; x.pass = g.pass;
+    if (c.date) x.date = c.date;
+    return true;
+  }
+
+  // Exams marked as passed that have no grade yet (they cannot count in the averages).
+  function passedWithoutGrade(s) {
+    return s.career.courses.filter(function (c) { return !c.deleted && c.status === 'passed' && !gradeFor(s, c.name); });
+  }
+
+  function courseUpdate(s, id, f, now) {
     var c = findCourse(s, id);
     if (!c || c.deleted) return false;
+    var oldName = c.name, linked = gradeFor(s, oldName);
     if (f.name !== undefined) {
       var name = cleanTitle(f.name).slice(0, 80);
       if (!name) return false;
@@ -1185,6 +1210,12 @@
     if (f.date !== undefined) c.date = isDateKey(f.date) ? f.date : '';
     if (f.status !== undefined && COURSE_STATUSES.indexOf(f.status) >= 0) c.status = f.status;
     if (f.programme !== undefined) c.programme = String(f.programme || '').slice(0, PROGRAMME_MAX).trim();
+    if (linked) { // keep its grade attached when the exam is renamed or its CFU change
+      linked.name = c.name;
+      if (c.cfu) linked.cfu = c.cfu;
+      c.status = 'passed';
+    }
+    setCourseGrade(s, c, oldName, f.grade, now == null ? Date.now() : now);
     return true;
   }
 
@@ -1441,7 +1472,7 @@
     findExam: findExam, examAdd: examAdd, examUpdate: examUpdate, examDelete: examDelete, examRestore: examRestore,
     setMemo: setMemo, MEMO_MAX: MEMO_MAX, COURSE_STATUSES: COURSE_STATUSES, STATUS_LABELS: STATUS_LABELS, cleanCfu: cleanCfu,
     parseGrade: parseGrade, formatGrade: formatGrade, shortGrade: shortGrade, findCourse: findCourse, findGrade: findGrade,
-    courseAdd: courseAdd, courseUpdate: courseUpdate, courseDelete: courseDelete, courseRestore: courseRestore, courseList: courseList,
+    courseAdd: courseAdd, passedWithoutGrade: passedWithoutGrade, setCourseGrade: setCourseGrade, courseUpdate: courseUpdate, courseDelete: courseDelete, courseRestore: courseRestore, courseList: courseList,
     gradeAdd: gradeAdd, gradeUpdate: gradeUpdate, gradeDelete: gradeDelete, gradeRestore: gradeRestore, gradeList: gradeList,
     gradeStats: gradeStats, formatAverage: formatAverage, gradeFor: gradeFor, hourlySeries: hourlySeries,
     examCountdowns: examCountdowns, countdownText: countdownText, formatMonth: formatMonth, formatKeyShort: formatKeyShort, formatKeyLong: formatKeyLong

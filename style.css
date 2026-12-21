@@ -835,7 +835,12 @@ i.dot-exam { background: var(--scene); box-shadow: 0 0 0 1.5px var(--lamp); }
   grid-template-areas: "name cfu date status" "prog prog prog actions";
 }
 .c-name { grid-area: name; } .c-cfu { grid-area: cfu; } .c-date { grid-area: date; } .c-status { grid-area: status; }
-.c-prog { grid-area: prog; } .course-form .c-actions { grid-area: actions; }
+.c-prog { grid-area: prog; } .course-form .c-actions { grid-area: actions; } .c-grade { grid-area: grade; }
+.course-form.has-grade { grid-template-areas: "name cfu date status" "prog prog grade actions"; }
+.status-grade.missing { font-weight: 600; color: var(--muted); }
+.grade-missing { margin-top: 12px; padding: 12px 14px; border-radius: 14px; border: 1.5px dashed var(--line); font-size: .9rem; }
+.missing-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.missing-list .btn { min-height: 44px; }
 .c-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .c-actions .btn { flex: 1 1 auto; }
 .grade-form { grid-template-columns: minmax(0, 2fr) minmax(120px, 1fr) minmax(76px, .6fr) minmax(150px, 1fr) auto; }
@@ -919,6 +924,7 @@ i.dot-exam { background: var(--scene); box-shadow: 0 0 0 1.5px var(--lamp); }
 
 @media (max-width: 900px) {
   .course-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "name name" "cfu status" "date date" "prog prog" "actions actions"; }
+  .course-form.has-grade { grid-template-areas: "name name" "cfu status" "grade grade" "date date" "prog prog" "actions actions"; }
   .grade-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .grade-form .g-name { grid-column: 1 / -1; }
   .grade-form .c-actions { grid-column: 1 / -1; }

@@ -92,7 +92,7 @@
    'courseForm', 'courseName', 'courseCfu', 'courseDate', 'courseStatus', 'courseProg', 'courseSubmit', 'courseCancel',
    'courseMsg', 'courseBody', 'courseEmpty', 'courseSum', 'gradesFolder', 'gradeCount', 'gsWeighted', 'gsArith', 'gsCfu',
    'gsExams', 'gsBase', 'gradeForm', 'gradeName', 'gradeValue', 'gradeCfu', 'gradeDate', 'gradeSubmit', 'gradeCancel',
-   'gradeMsg', 'courseSuggestions', 'gradeBody', 'gradeEmpty'
+   'gradeMsg', 'courseSuggestions', 'gradeBody', 'gradeEmpty', 'courseGrade', 'courseGradeField', 'gradeMissing', 'missingList'
   ].forEach(function (id) { el[id] = $(id); });
 
   var ICON_EDIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -895,7 +895,8 @@
       var statusCell = h('span', { class: 'status-pill ' + c.status }, [
         STATUS_ICON[c.status] ? h('span', { 'aria-hidden': 'true', text: STATUS_ICON[c.status] }) : null,
         h('span', { class: 'status-label', text: c.statusLabel }),
-        c.grade ? h('strong', { class: 'status-grade', text: ' \u00B7 ' + L.shortGrade(c.grade) }) : null
+        c.grade ? h('strong', { class: 'status-grade', text: ' \u00B7 ' + L.shortGrade(c.grade) })
+          : c.status === 'passed' ? h('span', { class: 'status-grade missing', text: ' \u00B7 no grade' }) : null
       ]);
       return h('tr', { 'data-id': c.id, class: (ui.courseEditId === c.id ? 'editing ' : '') + 'st-' + c.status }, [
         h('td', { class: 'course-cell' }, [
@@ -923,6 +924,12 @@
     // suggestions for the grade form: exams in the programme without a grade yet
     el.courseSuggestions.replaceChildren.apply(el.courseSuggestions, list.filter(function (c) { return !c.grade; }).map(function (c) {
       return h('option', { value: c.name });
+    }));
+
+    var missing = L.passedWithoutGrade(state);
+    el.gradeMissing.hidden = !missing.length;
+    el.missingList.replaceChildren.apply(el.missingList, missing.map(function (c) {
+      return h('button', { type: 'button', class: 'btn small add-missing', 'data-id': c.id, 'aria-label': 'Add grade for ' + c.name }, ['+ ' + c.name]);
     }));
 
     var grades = L.gradeList(state);
@@ -969,10 +976,22 @@
     });
   });
 
+  // the grade field shows when the exam is marked as passed
+  function syncGradeField() {
+    var on = el.courseStatus.value === 'passed';
+    el.courseGradeField.hidden = !on;
+    el.courseForm.classList.toggle('has-grade', on);
+  }
+  el.courseStatus.addEventListener('change', function () {
+    syncGradeField();
+    if (el.courseStatus.getAttribute('aria-invalid')) { el.courseStatus.removeAttribute('aria-invalid'); setText(el.courseMsg, ''); }
+  });
+
   function resetCourseForm() {
     ui.courseEditId = null;
     el.courseForm.reset();
     el.courseStatus.value = 'todo';
+    syncGradeField();
     setText(el.courseSubmit, 'Add exam');
     el.courseCancel.hidden = true;
     clearErrors(el.courseForm, el.courseMsg);
@@ -990,14 +1009,26 @@
   el.courseForm.addEventListener('submit', function (e) {
     e.preventDefault();
     clearErrors(el.courseForm, el.courseMsg);
-    var f = { name: el.courseName.value, cfu: el.courseCfu.value, date: el.courseDate.value, status: el.courseStatus.value, programme: el.courseProg.value };
+    var f = { name: el.courseName.value, cfu: el.courseCfu.value, date: el.courseDate.value, status: el.courseStatus.value, programme: el.courseProg.value,
+      grade: el.courseStatus.value === 'passed' ? el.courseGrade.value.trim() : '' };
+    var editing = ui.courseEditId;
+    var old = editing ? L.findCourse(state, editing) : null;
     if (!f.name.trim()) return fieldError(el.courseName, el.courseMsg, 'Write the name of the exam.');
     if (f.cfu !== '' && !L.cleanCfu(f.cfu)) return fieldError(el.courseCfu, el.courseMsg, 'CFU must be a number from 0.5 to 60.');
     if (f.date && !L.isDateKey(f.date)) return fieldError(el.courseDate, el.courseMsg, 'Choose a real date, or leave it empty.');
-    var editing = ui.courseEditId;
-    var ok = mutate(function (s, now) { return editing ? L.courseUpdate(s, editing, f) : L.courseAdd(s, f, now); });
+    if (old && f.status !== 'passed' && L.gradeFor(state, old.name)) {
+      return fieldError(el.courseStatus, el.courseMsg, 'This exam has a grade in My grades: delete the grade there to change its status.');
+    }
+    if (f.grade && !L.parseGrade(f.grade)) return fieldError(el.courseGrade, el.courseMsg, 'Write a grade from 18 to 30, 30L for cum laude, or Pass.');
+    if (f.grade && !L.cleanCfu(f.cfu)) return fieldError(el.courseCfu, el.courseMsg, 'Add the CFU: they are needed to count the grade in the averages.');
+    var ok = mutate(function (s, now) { return editing ? L.courseUpdate(s, editing, f, now) : L.courseAdd(s, f, now); });
     if (!ok) return;
-    announce((editing ? 'Saved ' : 'Added ') + f.name.trim() + '.');
+    var avg = '';
+    if (f.grade) {
+      var sg = L.gradeStats(state);
+      avg = ' Weighted average ' + L.formatAverage(sg.weighted) + ', arithmetic average ' + L.formatAverage(sg.arithmetic) + '.';
+    }
+    announce((editing ? 'Saved ' : 'Added ') + f.name.trim() + '.' + avg);
     resetCourseForm();
     renderAll();
     el.courseName.focus();
@@ -1015,7 +1046,10 @@
       el.courseName.value = c.name;
       el.courseCfu.value = c.cfu == null ? '' : String(c.cfu);
       el.courseDate.value = c.date;
-      el.courseStatus.value = L.gradeFor(state, c.name) ? 'passed' : c.status;
+      var cg = L.gradeFor(state, c.name);
+      el.courseStatus.value = cg ? 'passed' : c.status;
+      el.courseGrade.value = cg ? L.shortGrade(cg) : '';
+      syncGradeField();
       el.courseProg.value = c.programme;
       setText(el.courseSubmit, 'Save changes');
       el.courseCancel.hidden = false;
@@ -1033,6 +1067,22 @@
       });
       el.courseName.focus();
     }
+  });
+
+  // "Passed, but no grade yet": fill in the grade form for that exam
+  el.missingList.addEventListener('click', function (e) {
+    var b = e.target.closest('.add-missing');
+    if (!b) return;
+    var c = L.findCourse(state, b.getAttribute('data-id'));
+    if (!c) return;
+    if (ui.gradeEditId) resetGradeForm();
+    el.gradeName.value = c.name;
+    el.gradeCfu.value = c.cfu == null ? '' : String(c.cfu);
+    el.gradeDate.value = c.date || '';
+    el.gradeValue.value = '';
+    var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.gradeForm.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    el.gradeValue.focus({ preventScroll: true });
   });
 
   // picking an exam from the programme fills in its CFU

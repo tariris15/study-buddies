@@ -383,6 +383,10 @@
             <option value="passed">Passed</option>
           </select>
         </label>
+        <label class="field c-grade" id="courseGradeField" hidden>
+          <span>Grade <span class="opt">(counts in the average)</span></span>
+          <input type="text" id="courseGrade" placeholder="e.g. 28, 30L or Pass" maxlength="16" autocapitalize="off" autocomplete="off">
+        </label>
         <label class="field c-prog">
           <span>Programme <span class="opt">(topics, books, notes)</span></span>
           <textarea id="courseProg" rows="2" maxlength="1000" placeholder="e.g. Chapters 1&ndash;8, lab reports, oral on two topics"></textarea>
@@ -421,6 +425,10 @@
           <div><dt>Graduation base</dt><dd id="gsBase">&ndash;</dd><span class="gs-note">out of 110</span></div>
         </dl>
         <p class="grade-note">30 cum laude counts as 30. Pass/fail exams add CFU but are not in the averages.</p>
+        <div class="grade-missing" id="gradeMissing" hidden>
+          <p><strong>Passed, but no grade yet.</strong> Add the grade to count these exams in the averages:</p>
+          <div class="missing-list" id="missingList"></div>
+        </div>
 
         <form class="grade-form" id="gradeForm" autocomplete="off" novalidate>
           <label class="field g-name">
