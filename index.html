@@ -29,7 +29,8 @@
 
   <nav class="view-tabs" aria-label="Views">
     <a href="#" class="view-tab" data-view="pomodoro" aria-current="page">Pomodoro<span class="tab-pill" id="tabTimer" hidden></span></a>
-    <a href="#plan" class="view-tab" data-view="plan">My study plan<span class="tab-pill due" id="planBadge" hidden></span></a>
+    <a href="#plan" class="view-tab" data-view="plan"><span class="tab-long">My study plan</span><span class="tab-short">Study plan</span><span class="tab-pill due" id="planBadge" hidden></span></a>
+    <a href="#exams" class="view-tab" data-view="exams"><span class="tab-long">My exams</span><span class="tab-short">Exams</span></a>
   </nav>
 
   <main class="layout" id="pomodoroView">
@@ -37,6 +38,7 @@
     <section class="card scene-card" id="scene" data-state="idle" data-char="both" aria-labelledby="sceneStatus">
       <div class="scene-head">
         <h2 class="scene-status" id="sceneStatus">Ready to study</h2>
+        <p class="now-clock" id="nowClock"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr-only">Current time </span><time id="nowTime">00:00</time><span class="now-date" id="nowDate"></span></p>
         <div class="char-switch" role="group" aria-label="Study buddy">
           <button type="button" data-char="chipmunk" aria-pressed="false">Chipmunk</button>
           <button type="button" data-char="trex" aria-pressed="false">T-Rex</button>
@@ -95,6 +97,7 @@
           <p class="prompt-text" id="finishedText">Countdown finished!</p>
           <div class="prompt-actions">
             <button type="button" class="btn primary" id="newCdBtn">New countdown</button>
+            <button type="button" class="btn ghost" id="cdBreakBtn">10 min break</button>
           </div>
         </div>
 
@@ -114,11 +117,11 @@
               <span class="switch-label">Auto breaks</span><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
             </button>
           </div>
-          <p class="breaks-next" id="breaksNext">Next: 10 min break after 1 h of study</p>
-          <div class="hour-pips" id="hourPips" role="img" aria-label="">
-            <span class="pip"><span></span></span><span class="pip"><span></span></span><span class="pip"><span></span></span><span class="pip long"><span></span></span>
+          <p class="breaks-next" id="breaksNext">Next: 10 min break when this timer ends</p>
+          <div class="round-pips" id="hourPips" role="img" aria-label="">
+            <span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip long"></span>
           </div>
-          <p class="breaks-rule">10 min every hour of study &middot; 20 min after 4 hours</p>
+          <p class="breaks-rule">10 min after each pomodoro or countdown &middot; 20 min after every 4th</p>
           <div class="breaks-actions" id="breakActions">
             <button type="button" class="btn" id="shortBreakBtn">10 min break</button>
             <button type="button" class="btn" id="longBreakBtn">20 min break</button>
@@ -178,6 +181,7 @@
       <div class="chart-head">
         <h3 id="chartTitle">Study per day</h3>
         <div class="seg-toggle" role="group" aria-label="Chart range">
+          <button type="button" data-days="1" aria-pressed="false">Day</button>
           <button type="button" data-days="7" aria-pressed="true">7 days</button>
           <button type="button" data-days="30" aria-pressed="false">30 days</button>
         </div>
@@ -331,6 +335,130 @@
         </div>
       </div>
     </section>
+
+    <section class="memo-card" aria-labelledby="memoTitle">
+      <div class="postit">
+        <div class="postit-tape" aria-hidden="true"></div>
+        <div class="postit-head">
+          <h2 id="memoTitle">Internship dates</h2>
+          <span class="postit-saved" id="memoSaved" aria-live="polite"></span>
+        </div>
+        <label class="sr-only" for="memoText">Notes about your internship dates</label>
+        <textarea id="memoText" maxlength="4000" spellcheck="true" placeholder="e.g. Hospital internship: 11 Jan &ndash; 5 Feb, Mon&ndash;Fri 8:00&ndash;14:00"></textarea>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ My exams ============ -->
+  <main class="exams-layout" id="examsView" aria-labelledby="examsHeading" hidden>
+    <h2 class="sr-only" id="examsHeading" tabindex="-1">My exams</h2>
+
+    <section class="card courses-card" aria-labelledby="coursesTitle">
+      <div class="card-head">
+        <div>
+          <h2 id="coursesTitle">Exams I want to take</h2>
+          <p class="card-sub" id="coursesSub">Your exam programme: what to study, credits and dates.</p>
+        </div>
+        <div class="course-sum" id="courseSum"></div>
+      </div>
+
+      <form class="course-form" id="courseForm" autocomplete="off" novalidate>
+        <label class="field c-name">
+          <span>Exam</span>
+          <input type="text" id="courseName" placeholder="e.g. Organic chemistry" maxlength="80">
+        </label>
+        <label class="field c-cfu">
+          <span>CFU</span>
+          <input type="number" id="courseCfu" min="0.5" max="60" step="0.5" inputmode="decimal" placeholder="6">
+        </label>
+        <label class="field c-date">
+          <span>Exam date <span class="opt">(optional)</span></span>
+          <input type="date" id="courseDate" min="1970-01-01" max="9999-12-31">
+        </label>
+        <label class="field c-status">
+          <span>Status</span>
+          <select id="courseStatus">
+            <option value="todo">To do</option>
+            <option value="studying">Studying</option>
+            <option value="passed">Passed</option>
+          </select>
+        </label>
+        <label class="field c-prog">
+          <span>Programme <span class="opt">(topics, books, notes)</span></span>
+          <textarea id="courseProg" rows="2" maxlength="1000" placeholder="e.g. Chapters 1&ndash;8, lab reports, oral on two topics"></textarea>
+        </label>
+        <div class="c-actions">
+          <button type="submit" class="btn primary" id="courseSubmit">Add exam</button>
+          <button type="button" class="btn ghost" id="courseCancel" hidden>Cancel</button>
+        </div>
+      </form>
+      <p class="field-msg" id="courseMsg" aria-live="polite"></p>
+
+      <div class="table-scroll course-scroll">
+        <table class="course-table">
+          <thead><tr>
+            <th scope="col">Exam</th><th scope="col" class="num">CFU</th><th scope="col">Date</th><th scope="col">Status</th>
+            <th scope="col"><span class="sr-only">Actions</span></th>
+          </tr></thead>
+          <tbody id="courseBody"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="courseEmpty">No exams yet. Add the first exam you want to take.</p>
+    </section>
+
+    <details class="folder" id="gradesFolder" open>
+      <summary class="folder-tab">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="currentColor"/></svg>
+        <span>My grades</span>
+        <span class="folder-count" id="gradeCount"></span>
+      </summary>
+      <div class="folder-body">
+        <dl class="grade-stats" id="gradeStats">
+          <div class="gs-main"><dt>Weighted average</dt><dd id="gsWeighted">&ndash;</dd><span class="gs-note">by CFU</span></div>
+          <div><dt>Arithmetic average</dt><dd id="gsArith">&ndash;</dd></div>
+          <div><dt>CFU earned</dt><dd id="gsCfu">0</dd></div>
+          <div><dt>Exams passed</dt><dd id="gsExams">0</dd></div>
+          <div><dt>Graduation base</dt><dd id="gsBase">&ndash;</dd><span class="gs-note">out of 110</span></div>
+        </dl>
+        <p class="grade-note">30 cum laude counts as 30. Pass/fail exams add CFU but are not in the averages.</p>
+
+        <form class="grade-form" id="gradeForm" autocomplete="off" novalidate>
+          <label class="field g-name">
+            <span>Exam</span>
+            <input type="text" id="gradeName" list="courseSuggestions" placeholder="e.g. Statistics" maxlength="80">
+          </label>
+          <label class="field g-grade">
+            <span>Grade</span>
+            <input type="text" id="gradeValue" placeholder="18&ndash;30, 30L or Pass" maxlength="16" autocapitalize="off">
+          </label>
+          <label class="field g-cfu">
+            <span>CFU</span>
+            <input type="number" id="gradeCfu" min="0.5" max="60" step="0.5" inputmode="decimal" placeholder="6">
+          </label>
+          <label class="field g-date">
+            <span>Date <span class="opt">(optional)</span></span>
+            <input type="date" id="gradeDate" min="1970-01-01" max="9999-12-31">
+          </label>
+          <div class="c-actions">
+            <button type="submit" class="btn primary" id="gradeSubmit">Add grade</button>
+            <button type="button" class="btn ghost" id="gradeCancel" hidden>Cancel</button>
+          </div>
+        </form>
+        <p class="field-msg" id="gradeMsg" aria-live="polite"></p>
+        <datalist id="courseSuggestions"></datalist>
+
+        <div class="table-scroll grade-scroll">
+          <table class="grade-table">
+            <thead><tr>
+              <th scope="col">Exam</th><th scope="col">Date</th><th scope="col" class="num">CFU</th><th scope="col" class="num">Grade</th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
+            </tr></thead>
+            <tbody id="gradeBody"></tbody>
+          </table>
+        </div>
+        <p class="empty" id="gradeEmpty">No grades yet. Add an exam you passed to see your averages.</p>
+      </div>
+    </details>
   </main>
 
   <!-- Day pop-up: a bigger view of one calendar day -->

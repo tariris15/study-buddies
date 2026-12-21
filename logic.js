@@ -16,11 +16,9 @@
   var MINUTE = 60000;
   var HOUR = 60 * MINUTE;
   var MIN_ROUND_MS = 10000;   // "Stop round" under 10 s does not count
-  var SHORT_BREAK_MIN = 10;   // automatic break after every hour of study
-  var LONG_BREAK_MIN = 20;    // long break after 4 hours of study
-  var BREAK_EVERY_MS = 60 * MINUTE;
-  var LONG_AFTER_MS = 4 * HOUR;
-  var BREAK_GRACE_MS = 5 * MINUTE;  // a round ending within 5 min finishes first, then the break starts
+  var SHORT_BREAK_MIN = 10;   // break after each pomodoro or countdown
+  var LONG_BREAK_MIN = 20;    // long break after every 4th one
+  var LONG_EVERY = 4;
   var BREAK_MINUTES = SHORT_BREAK_MIN;
   var COUNTDOWN_PRESETS = [120, 180, 240, 300, 360, 480];  // minutes
   var MAX_COUNTDOWN_MIN = 16 * 60;
@@ -42,9 +40,10 @@
       timer: null,
       prompt: null,
       finished: null,
-      cycle: { studyMs: 0, longMs: 0, lastStudyAt: null },
+      cycle: { rounds: 0, lastStudyAt: null },   // timers finished since the last long break
       settings: { sound: true, character: 'both', autoBreaks: true, timerKind: 'pomodoro', countdownMin: 300 },
-      plan: { entries: [], intervals: DEFAULT_INTERVALS.slice(), exams: [] }
+      plan: { entries: [], intervals: DEFAULT_INTERVALS.slice(), exams: [], memo: '' },
+      career: { courses: [], grades: [] }
     };
   }
 
@@ -91,8 +90,7 @@
       s.finished = { kind: 'countdown', planMs: num(raw.finished.planMs, 0), studiedMs: num(raw.finished.studiedMs, 0), at: num(raw.finished.at, 0) };
     }
     if (raw.cycle && typeof raw.cycle === 'object') {
-      s.cycle.studyMs = Math.max(0, num(raw.cycle.studyMs, 0));
-      s.cycle.longMs = Math.max(0, num(raw.cycle.longMs, 0));
+      s.cycle.rounds = Math.max(0, Math.min(LONG_EVERY, Math.floor(num(raw.cycle.rounds, 0))));
       s.cycle.lastStudyAt = raw.cycle.lastStudyAt == null ? null : num(raw.cycle.lastStudyAt, null);
     }
     if (raw.plan && typeof raw.plan === 'object') {
@@ -116,6 +114,33 @@
       }
       var iv = sanitizeIntervals(raw.plan.intervals);
       if (iv.length) s.plan.intervals = iv;
+      if (typeof raw.plan.memo === 'string') s.plan.memo = raw.plan.memo.slice(0, MEMO_MAX);
+    }
+    if (raw.career && typeof raw.career === 'object') {
+      if (Array.isArray(raw.career.courses)) {
+        s.career.courses = raw.career.courses.filter(function (c) {
+          return c && typeof c.id === 'string' && typeof c.name === 'string' && c.name.trim();
+        }).map(function (c) {
+          return {
+            id: c.id, name: c.name, cfu: cleanCfu(c.cfu), date: isDateKey(c.date) ? c.date : '',
+            status: COURSE_STATUSES.indexOf(c.status) >= 0 ? c.status : 'todo',
+            programme: typeof c.programme === 'string' ? c.programme.slice(0, PROGRAMME_MAX) : '',
+            createdAt: num(c.createdAt, 0), deleted: !!c.deleted
+          };
+        });
+      }
+      if (Array.isArray(raw.career.grades)) {
+        s.career.grades = raw.career.grades.filter(function (g) {
+          return g && typeof g.id === 'string' && typeof g.name === 'string' && g.name.trim() && cleanCfu(g.cfu) &&
+            (g.pass || (num(g.grade, 0) >= 18 && num(g.grade, 0) <= 30));
+        }).map(function (g) {
+          return {
+            id: g.id, name: g.name, cfu: cleanCfu(g.cfu), grade: g.pass ? null : Math.round(Number(g.grade)),
+            honours: !g.pass && Number(g.grade) === 30 && !!g.honours, pass: !!g.pass,
+            date: isDateKey(g.date) ? g.date : '', createdAt: num(g.createdAt, 0), deleted: !!g.deleted
+          };
+        });
+      }
     }
     if (raw.settings && typeof raw.settings === 'object') {
       if (typeof raw.settings.sound === 'boolean') s.settings.sound = raw.settings.sound;
@@ -321,58 +346,42 @@
     return timer ? timer.durationMs - elapsedMs(timer, now) : 0;
   }
 
-  /* --- break cycle: study since the last break and since the last long break --- */
+  /* --- break cycle: a 10 min break after each finished pomodoro or countdown, 20 min after every 4th --- */
 
-  // Adds the study done so far by the timer in progress to the cycle counters.
+  // Remembers when studying last stopped (to notice a long rest taken on your own).
   function flushCycle(s, at) {
     var st = studyTimer(s);
     if (!st) return;
-    var e = elapsedMs(st, at);
-    var c = e - (st.flushed || 0);
-    if (c > 0) { s.cycle.studyMs += c; s.cycle.longMs += c; }
-    st.flushed = e;
     s.cycle.lastStudyAt = st.pausedAt != null ? Math.min(at, st.pausedAt) : at;
   }
 
-  // A rest taken on your own (idle or paused) counts as a break.
+  // Resting 20 minutes or more on your own counts as the long break.
   function restFor(s, ms) {
-    if (ms >= LONG_BREAK_MIN * MINUTE) { s.cycle.studyMs = 0; s.cycle.longMs = 0; }
-    else if (ms >= SHORT_BREAK_MIN * MINUTE) s.cycle.studyMs = 0;
+    if (ms >= LONG_BREAK_MIN * MINUTE) s.cycle.rounds = 0;
   }
 
   function beginStudy(s, now) {
     if (s.cycle.lastStudyAt != null) restFor(s, now - s.cycle.lastStudyAt);
   }
 
-  function breakInfo(s, now) {
+  function breakInfo(s) {
+    var rounds = Math.min(LONG_EVERY, s.cycle.rounds);
     var st = studyTimer(s);
-    var extra = st && s.timer.mode === 'study' ? Math.max(0, elapsedMs(st, now) - (st.flushed || 0)) : 0;
-    var studyMs = s.cycle.studyMs + extra;
-    var longMs = s.cycle.longMs + extra;
-    var toShort = BREAK_EVERY_MS - studyMs;
-    var toLong = LONG_AFTER_MS - longMs;
+    // the break that comes after the timer in progress (or after the next one)
+    var nextKind = rounds + 1 >= LONG_EVERY || rounds >= LONG_EVERY ? 'long' : 'short';
     return {
-      studyMs: studyMs,
-      longMs: longMs,
-      nextKind: toLong <= toShort ? 'long' : 'short',
-      nextInMs: Math.max(0, Math.min(toShort, toLong)),
-      auto: !!s.settings.autoBreaks
+      rounds: rounds,
+      nextKind: nextKind,
+      untilLong: Math.max(0, LONG_EVERY - rounds),
+      auto: !!s.settings.autoBreaks,
+      studying: !!st
     };
   }
 
-  function suggestedBreak(s, now) { return breakInfo(s, now).nextKind; }
+  // The break to offer now that a timer has finished.
+  function suggestedBreak(s) { return s.cycle.rounds >= LONG_EVERY ? 'long' : 'short'; }
 
-  // Where the running study timer reaches the next automatic break (or null if the round ends first).
-  function autoBreakPoint(s, tm) {
-    var toShort = BREAK_EVERY_MS - s.cycle.studyMs;
-    var toLong = LONG_AFTER_MS - s.cycle.longMs;
-    var trig = (tm.flushed || 0) + Math.max(0, Math.min(toShort, toLong));
-    if (trig >= tm.durationMs - BREAK_GRACE_MS) return null;
-    return { at: tm.startedAt + tm.pausedMs + trig, kind: toLong <= toShort ? 'long' : 'short' };
-  }
-
-  function setAutoBreaks(s, on, now) {
-    flushCycle(s, now);
+  function setAutoBreaks(s, on) {
     s.settings.autoBreaks = !!on;
     return true;
   }
@@ -426,9 +435,8 @@
       durationMs: (kind === 'long' ? LONG_BREAK_MIN : SHORT_BREAK_MIN) * MINUTE,
       pausedAt: null, pausedMs: 0, round: 1, flushed: 0, resume: held
     };
-    s.cycle.studyMs = 0;
-    if (kind === 'long') s.cycle.longMs = 0;
-    if (!auto) s.prompt = null;
+    if (kind === 'long') s.cycle.rounds = 0;
+    if (!auto) { s.prompt = null; s.finished = null; }
     return true;
   }
 
@@ -547,22 +555,25 @@
     return { type: 'done', taskId: id, ms: e };
   }
 
+  // The timer reached its end: record the planned time, then (with auto breaks) start the break at once.
   function finishTimer(s, tm, endAt) {
     flushCycle(s, endAt);
     s.timer = null;
+    var ev;
     if (tm.kind === 'countdown') {
       recordStudy(s, tm.taskId, tm.startedAt, tm.durationMs, 'countdown');
       var total = tm.priorMs + tm.durationMs;
       s.finished = { kind: 'countdown', planMs: tm.planMs, studiedMs: total, at: endAt };
-      return { type: 'countdown-end', at: endAt, ms: total };
+      ev = { type: 'countdown-end', at: endAt, ms: total };
+    } else {
+      recordStudy(s, tm.taskId, tm.startedAt, tm.durationMs, 'pomodoro');
+      var t = findTask(s, tm.taskId);
+      if (t && isOpen(t)) s.prompt = { taskId: tm.taskId, round: t.pomodoros + 1, at: endAt };
+      ev = { type: 'study-end', taskId: tm.taskId, at: endAt };
     }
-    recordStudy(s, tm.taskId, tm.startedAt, tm.durationMs, 'pomodoro');
-    var t = findTask(s, tm.taskId);
-    if (t && isOpen(t)) s.prompt = { taskId: tm.taskId, round: t.pomodoros + 1, at: endAt };
-    var ev = { type: 'study-end', taskId: tm.taskId, at: endAt };
-    if (s.settings.autoBreaks &&
-        (s.cycle.studyMs >= BREAK_EVERY_MS - BREAK_GRACE_MS || s.cycle.longMs >= LONG_AFTER_MS - BREAK_GRACE_MS)) {
-      var kind = s.cycle.longMs >= LONG_AFTER_MS - BREAK_GRACE_MS ? 'long' : 'short';
+    s.cycle.rounds = Math.min(LONG_EVERY, s.cycle.rounds + 1);
+    if (s.settings.autoBreaks) {
+      var kind = suggestedBreak(s);
       startBreak(s, endAt, kind, true);
       ev.breakKind = kind;
     }
@@ -574,16 +585,8 @@
     var tm = s.timer;
     if (!tm || tm.pausedAt != null) return null;
     var endAt = tm.startedAt + tm.pausedMs + tm.durationMs;
-    if (tm.mode === 'study') {
-      var b = s.settings.autoBreaks ? autoBreakPoint(s, tm) : null;
-      if (b && b.at <= now && b.at < endAt) {
-        startBreak(s, b.at, b.kind, true);
-        return { type: 'break-start', kind: b.kind, at: b.at, auto: true, timerKind: tm.kind };
-      }
-      if (endAt > now) return null;
-      return finishTimer(s, tm, endAt);
-    }
     if (endAt > now) return null;
+    if (tm.mode === 'study') return finishTimer(s, tm, endAt);
     var resumed = !!tm.resume;
     endBreak(s, endAt);
     return { type: 'break-end', kind: tm.kind, at: endAt, resumed: resumed, timerKind: resumed ? tm.resume.kind : null };
@@ -594,7 +597,7 @@
   // Returns the last event (with every event in `all`), or null.
   function tick(s, now) {
     var events = [];
-    for (var guard = 0; guard < 400; guard++) {
+    for (var guard = 0; guard < 50; guard++) {
       var ev = step(s, now);
       if (!ev) break;
       events.push(ev);
@@ -609,12 +612,7 @@
   function nextEventAt(s) {
     var tm = s.timer;
     if (!tm || tm.pausedAt != null) return null;
-    var endAt = tm.startedAt + tm.pausedMs + tm.durationMs;
-    if (tm.mode === 'study' && s.settings.autoBreaks) {
-      var b = autoBreakPoint(s, tm);
-      if (b && b.at < endAt) return b.at;
-    }
-    return endAt;
+    return tm.startedAt + tm.pausedMs + tm.durationMs;
   }
 
   function dismissFinished(s) {
@@ -1088,6 +1086,242 @@
     };
   }
 
+
+  /* ---------------- memo (post-it) ---------------- */
+
+  var MEMO_MAX = 4000;
+
+  function setMemo(s, text) {
+    s.plan.memo = String(text == null ? '' : text).slice(0, MEMO_MAX);
+    return true;
+  }
+
+  /* ---------------- my exams: programme list and grades ---------------- */
+
+  var COURSE_STATUSES = ['todo', 'studying', 'passed'];
+  var STATUS_LABELS = { todo: 'To do', studying: 'Studying', passed: 'Passed' };
+  var PROGRAMME_MAX = 1000;
+  var MAX_CFU = 60;
+
+  function cleanCfu(v) {
+    if (v === '' || v == null) return null;
+    var n = Number(v);
+    if (!isFinite(n) || n <= 0 || n > MAX_CFU) return null;
+    return Math.round(n * 2) / 2; // whole or half credits
+  }
+
+  function sameName(a, b) { return cleanTitle(a).toLowerCase() === cleanTitle(b).toLowerCase(); }
+
+  function findCourse(s, id) {
+    for (var i = 0; i < s.career.courses.length; i++) if (s.career.courses[i].id === id) return s.career.courses[i];
+    return null;
+  }
+
+  function findGrade(s, id) {
+    for (var i = 0; i < s.career.grades.length; i++) if (s.career.grades[i].id === id) return s.career.grades[i];
+    return null;
+  }
+
+  function gradeFor(s, name) {
+    var list = s.career.grades.filter(function (g) { return !g.deleted && sameName(g.name, name); });
+    return list.length ? list[list.length - 1] : null;
+  }
+
+  function courseFor(s, name) {
+    for (var i = 0; i < s.career.courses.length; i++) {
+      var c = s.career.courses[i];
+      if (!c.deleted && sameName(c.name, name)) return c;
+    }
+    return null;
+  }
+
+  // "28", "30L", "30 e lode", "30 cum laude", "pass", "idoneo" ...
+  function parseGrade(text) {
+    var t = String(text == null ? '' : text).trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!t) return null;
+    if (/^(pass|passed|p|idoneo|idonea|idoneit[aà]|approved|ok)$/.test(t)) return { grade: null, honours: false, pass: true };
+    var m = t.match(/^(\d{1,2})\s*(l|\+|e lode|lode|cum laude|with honours|with honors)?$/);
+    if (!m) return null;
+    var n = Number(m[1]);
+    if (n < 18 || n > 30) return null;
+    if (m[2] && n !== 30) return null;
+    return { grade: n, honours: !!m[2], pass: false };
+  }
+
+  function formatGrade(g) {
+    if (!g) return '';
+    if (g.pass) return 'Pass';
+    return g.honours ? '30 cum laude' : String(g.grade);
+  }
+
+  function shortGrade(g) {
+    if (!g) return '';
+    if (g.pass) return 'Pass';
+    return g.honours ? '30L' : String(g.grade);
+  }
+
+  function courseAdd(s, f, now) {
+    var name = cleanTitle(f.name).slice(0, 80);
+    if (!name) return null;
+    var c = {
+      id: newId(s, 'c'), name: name, cfu: cleanCfu(f.cfu), date: isDateKey(f.date) ? f.date : '',
+      status: COURSE_STATUSES.indexOf(f.status) >= 0 ? f.status : 'todo',
+      programme: String(f.programme || '').slice(0, PROGRAMME_MAX).trim(), createdAt: now, deleted: false
+    };
+    if (gradeFor(s, name)) c.status = 'passed';
+    s.career.courses.push(c);
+    return c;
+  }
+
+  function courseUpdate(s, id, f) {
+    var c = findCourse(s, id);
+    if (!c || c.deleted) return false;
+    if (f.name !== undefined) {
+      var name = cleanTitle(f.name).slice(0, 80);
+      if (!name) return false;
+      c.name = name;
+    }
+    if (f.cfu !== undefined) c.cfu = cleanCfu(f.cfu);
+    if (f.date !== undefined) c.date = isDateKey(f.date) ? f.date : '';
+    if (f.status !== undefined && COURSE_STATUSES.indexOf(f.status) >= 0) c.status = f.status;
+    if (f.programme !== undefined) c.programme = String(f.programme || '').slice(0, PROGRAMME_MAX).trim();
+    return true;
+  }
+
+  function courseDelete(s, id) {
+    var c = findCourse(s, id);
+    if (!c || c.deleted) return false;
+    s.career.courses = s.career.courses.filter(function (x) { return !x.deleted; });
+    c.deleted = true;
+    return true;
+  }
+
+  function courseRestore(s, id) {
+    var c = findCourse(s, id);
+    if (!c || !c.deleted) return false;
+    c.deleted = false;
+    return true;
+  }
+
+  // Exams still to take first (soonest date first, undated after), passed ones at the end.
+  function courseList(s, now) {
+    var today = dayKey(now);
+    return s.career.courses.filter(function (c) { return !c.deleted; }).map(function (c) {
+      var g = gradeFor(s, c.name);
+      var status = g ? 'passed' : c.status;
+      return {
+        id: c.id, name: c.name, cfu: c.cfu, date: c.date, programme: c.programme, status: status,
+        statusLabel: STATUS_LABELS[status], grade: g, daysLeft: c.date ? daysBetween(today, c.date) : null
+      };
+    }).sort(function (a, b) {
+      var pa = a.status === 'passed' ? 1 : 0, pb = b.status === 'passed' ? 1 : 0;
+      if (pa !== pb) return pa - pb;
+      if (a.date && b.date && a.date !== b.date) return a.date < b.date ? -1 : 1;
+      if (!!a.date !== !!b.date) return a.date ? -1 : 1;
+      return findCourse(s, a.id).createdAt - findCourse(s, b.id).createdAt;
+    });
+  }
+
+  function gradeAdd(s, f, now) {
+    var name = cleanTitle(f.name).slice(0, 80);
+    var g = parseGrade(f.grade);
+    var cfu = cleanCfu(f.cfu);
+    if (!name || !g || !cfu) return null;
+    var x = { id: newId(s, 'g'), name: name, cfu: cfu, grade: g.grade, honours: g.honours, pass: g.pass,
+      date: isDateKey(f.date) ? f.date : '', createdAt: now, deleted: false };
+    s.career.grades.push(x);
+    var c = courseFor(s, name);
+    if (c) { c.status = 'passed'; if (!c.cfu) c.cfu = cfu; }
+    return x;
+  }
+
+  function gradeUpdate(s, id, f) {
+    var x = findGrade(s, id);
+    if (!x || x.deleted) return false;
+    var name = cleanTitle(f.name).slice(0, 80);
+    var g = parseGrade(f.grade);
+    var cfu = cleanCfu(f.cfu);
+    if (!name || !g || !cfu) return false;
+    x.name = name; x.cfu = cfu; x.grade = g.grade; x.honours = g.honours; x.pass = g.pass;
+    x.date = isDateKey(f.date) ? f.date : '';
+    var c = courseFor(s, name);
+    if (c) c.status = 'passed';
+    return true;
+  }
+
+  function gradeDelete(s, id) {
+    var x = findGrade(s, id);
+    if (!x || x.deleted) return false;
+    s.career.grades = s.career.grades.filter(function (g) { return !g.deleted; });
+    x.deleted = true;
+    return true;
+  }
+
+  function gradeRestore(s, id) {
+    var x = findGrade(s, id);
+    if (!x || !x.deleted) return false;
+    x.deleted = false;
+    return true;
+  }
+
+  // Newest exam first (by date, then by when it was added).
+  function gradeList(s) {
+    return s.career.grades.filter(function (g) { return !g.deleted; }).sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      return b.createdAt - a.createdAt;
+    });
+  }
+
+  // Arithmetic and weighted (by CFU) average. "30 cum laude" counts as 30; pass/fail exams
+  // add their CFU but are left out of both averages.
+  function gradeStats(s) {
+    var list = gradeList(s);
+    var graded = list.filter(function (g) { return !g.pass; });
+    var sum = 0, wsum = 0, wcfu = 0, cfu = 0;
+    list.forEach(function (g) { cfu += g.cfu; });
+    graded.forEach(function (g) { sum += g.grade; wsum += g.grade * g.cfu; wcfu += g.cfu; });
+    var weighted = wcfu ? wsum / wcfu : null;
+    return {
+      exams: list.length,
+      graded: graded.length,
+      honours: graded.filter(function (g) { return g.honours; }).length,
+      cfu: cfu,
+      arithmetic: graded.length ? sum / graded.length : null,
+      weighted: weighted,
+      base110: weighted == null ? null : weighted * 110 / 30,
+      plannedCfu: courseList(s, 0).reduce(function (t, c) { return t + (c.cfu || 0); }, 0)
+    };
+  }
+
+  function formatAverage(n) {
+    if (n == null) return '\u2013';
+    return (Math.round(n * 100) / 100).toFixed(2);
+  }
+
+  /* ---------------- daily count by hour ---------------- */
+
+  // Study time in each hour of one day (0:00 to 23:00), from the sessions and the round in progress.
+  function hourlySeries(s, dayTs, now) {
+    var start = dayStart(dayTs);
+    var hours = [];
+    for (var h = 0; h < 24; h++) {
+      var d = new Date(start);
+      d.setHours(h, 0, 0, 0);
+      hours.push({ hour: h, ts: d.getTime(), ms: 0 });
+    }
+    var end = addDays(start, 1);
+    liveSessions(s, now).forEach(function (x) {
+      var a = x.start, b = x.start + x.ms;
+      if (b <= start || a >= end) return;
+      for (var i = 0; i < 24; i++) {
+        var hs = hours[i].ts, he = i < 23 ? hours[i + 1].ts : end;
+        var ov = Math.min(b, he) - Math.max(a, hs);
+        if (ov > 0) hours[i].ms += ov;
+      }
+    });
+    return hours;
+  }
+
   function seedDemo(now) {
     var s = createState();
     var rnd = rng(20261219);
@@ -1163,6 +1397,19 @@
     examAdd(s, 'Biology', addDaysKey(todayKey, 24), now);
     examAdd(s, 'Maths', addDaysKey(todayKey, 47), now);
     examAdd(s, 'French oral', addDaysKey(todayKey, 6), now);
+    // my exams: programme list and grades
+    courseAdd(s, { name: 'Biology', cfu: 9, date: addDaysKey(todayKey, 24), status: 'studying', programme: 'Cell biology, genetics and evolution. Textbook chapters 1\u201312 and lab notes.' }, now);
+    courseAdd(s, { name: 'Maths', cfu: 12, date: addDaysKey(todayKey, 47), status: 'todo', programme: 'Limits, derivatives, integrals, series. Written test plus oral.' }, now);
+    courseAdd(s, { name: 'French oral', cfu: 6, date: addDaysKey(todayKey, 6), status: 'studying', programme: 'Conversation on two set books; grammar review.' }, now);
+    courseAdd(s, { name: 'Organic chemistry', cfu: 6, status: 'todo', programme: '' }, now);
+    [
+      ['Chemistry', 6, '27', -160], ['History', 9, '30L', -120], ['Physics', 6, '24', -90],
+      ['English B2', 3, 'Pass', -60], ['Statistics', 6, '28', -30]
+    ].forEach(function (g, i) {
+      courseAdd(s, { name: g[0], cfu: g[1], status: 'passed' }, now - (10 - i) * MINUTE);
+      gradeAdd(s, { name: g[0], cfu: g[1], grade: g[2], date: addDaysKey(todayKey, g[3]) }, now - (10 - i) * MINUTE);
+    });
+    s.plan.memo = 'Hospital internship: 11 Jan \u2013 5 Feb, Mon\u2013Fri 8:00\u201314:00\nLab placement: 3 \u2013 14 May\nSend the internship form by 20 Dec';
     return s;
   }
 
@@ -1181,8 +1428,7 @@
     formatDuration: formatDuration, formatClock: formatClock, formatDayLong: formatDayLong, formatDayMedium: formatDayMedium,
     formatDayShort: formatDayShort, formatWeekday: formatWeekday, formatTime: formatTime, plural: plural,
     seedDemo: seedDemo,
-    SHORT_BREAK_MIN: SHORT_BREAK_MIN, LONG_BREAK_MIN: LONG_BREAK_MIN, BREAK_EVERY_MS: BREAK_EVERY_MS, LONG_AFTER_MS: LONG_AFTER_MS,
-    BREAK_GRACE_MS: BREAK_GRACE_MS, COUNTDOWN_PRESETS: COUNTDOWN_PRESETS, MAX_COUNTDOWN_MIN: MAX_COUNTDOWN_MIN, GENERAL_ID: GENERAL_ID,
+    SHORT_BREAK_MIN: SHORT_BREAK_MIN, LONG_BREAK_MIN: LONG_BREAK_MIN, LONG_EVERY: LONG_EVERY, COUNTDOWN_PRESETS: COUNTDOWN_PRESETS, MAX_COUNTDOWN_MIN: MAX_COUNTDOWN_MIN, GENERAL_ID: GENERAL_ID,
     studyTimer: studyTimer, clampCountdown: clampCountdown, startCountdown: startCountdown, countdownStudied: countdownStudied,
     breakInfo: breakInfo, suggestedBreak: suggestedBreak, setAutoBreaks: setAutoBreaks, switchCountdownTask: switchCountdownTask,
     nextEventAt: nextEventAt, dismissFinished: dismissFinished,
@@ -1193,6 +1439,11 @@
     reviewSchedule: reviewSchedule, reviewSummary: reviewSummary, calendarMonth: calendarMonth, dayItems: dayItems,
     ordinal: ordinal, MIN_YEAR: MIN_YEAR, MAX_YEAR: MAX_YEAR, daysBetween: daysBetween,
     findExam: findExam, examAdd: examAdd, examUpdate: examUpdate, examDelete: examDelete, examRestore: examRestore,
+    setMemo: setMemo, MEMO_MAX: MEMO_MAX, COURSE_STATUSES: COURSE_STATUSES, STATUS_LABELS: STATUS_LABELS, cleanCfu: cleanCfu,
+    parseGrade: parseGrade, formatGrade: formatGrade, shortGrade: shortGrade, findCourse: findCourse, findGrade: findGrade,
+    courseAdd: courseAdd, courseUpdate: courseUpdate, courseDelete: courseDelete, courseRestore: courseRestore, courseList: courseList,
+    gradeAdd: gradeAdd, gradeUpdate: gradeUpdate, gradeDelete: gradeDelete, gradeRestore: gradeRestore, gradeList: gradeList,
+    gradeStats: gradeStats, formatAverage: formatAverage, gradeFor: gradeFor, hourlySeries: hourlySeries,
     examCountdowns: examCountdowns, countdownText: countdownText, formatMonth: formatMonth, formatKeyShort: formatKeyShort, formatKeyLong: formatKeyLong
   };
 });

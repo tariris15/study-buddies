@@ -50,6 +50,10 @@
     chartDays: 7,
     choice: null,          // { taskId, minutes } chosen by the user
     cdChoice: null,        // countdown length in minutes chosen by the user
+    courseEditId: null,
+    gradeEditId: null,
+    memoTimer: null,
+    clockKey: '',
     editingId: null,
     cheerUntil: 0,
     undoFn: null,
@@ -83,7 +87,12 @@
    'dayDialog', 'dlgPrev', 'dlgNext', 'dlgClose', 'dlgKicker', 'dlgTitle', 'dlgSummary', 'dlgExamsBox', 'dlgExams',
    'dlgReviewsBox', 'dlgReviews', 'dlgStudiedBox', 'dlgStudied', 'dlgEmpty', 'dlgForm', 'dlgTopic',
    'kindSwitch', 'cdDurations', 'cdHours', 'cdMins', 'cdCustom', 'finished', 'finishedText', 'newCdBtn',
-   'autoBreakBtn', 'breaksNext', 'hourPips', 'breakActions', 'shortBreakBtn', 'longBreakBtn'
+   'autoBreakBtn', 'breaksNext', 'hourPips', 'breakActions', 'shortBreakBtn', 'longBreakBtn',
+   'nowClock', 'nowTime', 'nowDate', 'cdBreakBtn', 'memoText', 'memoSaved', 'examsView', 'examsHeading', 'chartTitle',
+   'courseForm', 'courseName', 'courseCfu', 'courseDate', 'courseStatus', 'courseProg', 'courseSubmit', 'courseCancel',
+   'courseMsg', 'courseBody', 'courseEmpty', 'courseSum', 'gradesFolder', 'gradeCount', 'gsWeighted', 'gsArith', 'gsCfu',
+   'gsExams', 'gsBase', 'gradeForm', 'gradeName', 'gradeValue', 'gradeCfu', 'gradeDate', 'gradeSubmit', 'gradeCancel',
+   'gradeMsg', 'courseSuggestions', 'gradeBody', 'gradeEmpty'
   ].forEach(function (id) { el[id] = $(id); });
 
   var ICON_EDIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -359,6 +368,7 @@
 
     renderControls(mode, kind, sel, p);
     renderBreaks(now, mode);
+    renderClock(now);
   }
 
   var lastMode = null;
@@ -383,7 +393,10 @@
     setText(el.endBreakBtn, st ? 'Back to studying' : 'End break');
     el.prompt.hidden = !(p && (mode === 'prompt' || mode === 'break'));
     el.breakBtn.hidden = mode === 'break';
-    el.finished.hidden = mode !== 'finished';
+    var fin = state.finished;
+    el.finished.hidden = !(fin && (mode === 'finished' || (mode === 'break' && !st)));
+    el.cdBreakBtn.hidden = mode !== 'finished';
+    setText(el.cdBreakBtn, L.suggestedBreak(state) === 'long' ? '20 min break' : '10 min break');
     setText(el.pauseBtn, mode === 'paused' ? 'Resume' : 'Pause');
     el.pauseBtn.classList.toggle('primary', mode === 'paused');
 
@@ -419,9 +432,9 @@
       var task = L.findTask(state, p.taskId);
       setText(el.promptText, 'Time\u2019s up. Did you finish ' + quote(task ? task.title : 'this task') + '?');
       setText(el.againBtn, 'Start pomodoro ' + p.round);
-      setText(el.breakBtn, L.suggestedBreak(state, Date.now()) === 'long' ? '20 min break' : '10 min break');
+      setText(el.breakBtn, L.suggestedBreak(state) === 'long' ? '20 min break' : '10 min break');
     }
-    if (mode === 'finished') {
+    if (fin) {
       setText(el.finishedText, 'Countdown finished! ' + L.formatDuration(state.finished.studiedMs) + ' added to your total study time.');
     }
     if (mode !== lastMode) {
@@ -439,37 +452,40 @@
   }
 
   function renderBreaks(now, mode) {
-    var info = L.breakInfo(state, now);
+    var info = L.breakInfo(state);
     var t = state.timer;
     var st = L.studyTimer(state);
     if (el.autoBreakBtn.getAttribute('aria-checked') !== String(info.auto)) el.autoBreakBtn.setAttribute('aria-checked', String(info.auto));
+    var what = info.nextKind === 'long' ? '20 min long break' : '10 min break';
+    var timerWord = st && st.kind === 'countdown' ? 'countdown' : (st ? 'pomodoro' : 'timer');
     var text;
     if (t && t.mode === 'break') {
       text = (t.kind === 'long' ? 'Long break' : 'Short break') + (t.auto ? ', started automatically' : '') + '. It doesn\u2019t count as study.';
     } else if (!info.auto) {
-      text = 'Auto breaks are off. Take a break whenever you need one.';
+      text = 'Auto breaks are off: a break starts only when you choose one.';
+    } else if (mode === 'running' || mode === 'paused') {
+      text = 'Next: ' + what + ' when this ' + timerWord + ' ends.';
+    } else if (info.rounds >= L.LONG_EVERY) {
+      text = 'Time for the 20 min long break.';
     } else {
-      var what = info.nextKind === 'long' ? '20 min long break' : '10 min break';
-      var mins = L.formatDuration(Math.ceil(info.nextInMs / L.MINUTE) * L.MINUTE);
-      if (st && mode === 'running') {
-        var left = L.remainingMs(st, now);
-        if (info.nextInMs < left - L.BREAK_GRACE_MS) text = 'Next: ' + what + ' in ' + mins + '.';
-        else if (st.kind === 'countdown') text = 'No more breaks before the countdown ends.';
-        else if (info.nextInMs <= left + L.BREAK_GRACE_MS) text = 'Next: ' + what + ' when this round ends.';
-        else text = 'Next: ' + what + ' after ' + mins + ' of study.';
-      } else {
-        text = 'Next: ' + what + ' after ' + mins + ' of study.';
-      }
+      text = 'Next: ' + what + ' when your next timer ends.';
     }
     setText(el.breaksNext, text);
-    var hours = info.longMs / L.HOUR;
-    Array.prototype.forEach.call(el.hourPips.querySelectorAll('.pip > span'), function (b, i) {
-      var w = (Math.max(0, Math.min(1, hours - i)) * 100).toFixed(1) + '%';
-      if (b.style.width !== w) b.style.width = w;
+    Array.prototype.forEach.call(el.hourPips.querySelectorAll('.pip'), function (b, i) {
+      b.classList.toggle('on', i < info.rounds);
     });
-    var label = L.formatDuration(info.longMs) + ' studied since the last long break. The long break comes after 4 h.';
+    var label = info.rounds + ' of ' + L.LONG_EVERY + ' timers done. The long break comes after the ' + L.LONG_EVERY + 'th.';
     if (el.hourPips.getAttribute('aria-label') !== label) el.hourPips.setAttribute('aria-label', label);
-    el.breakActions.hidden = !!(t && t.mode === 'break') || mode === 'prompt';
+    el.breakActions.hidden = !!(t && t.mode === 'break') || mode === 'prompt' || mode === 'finished';
+  }
+
+  function renderClock(now) {
+    var key = L.formatTime(now) + '|' + L.dayKey(now);
+    if (ui.clockKey === key) return;
+    ui.clockKey = key;
+    setText(el.nowTime, L.formatTime(now));
+    el.nowTime.setAttribute('datetime', new Date(now).toISOString());
+    setText(el.nowDate, L.formatDayShort(now));
   }
 
   function isTyping() {
@@ -640,7 +656,7 @@
   }
 
   function renderTotals(now) {
-    var sig = [state.sessions.length, liveBucket(now, 30000), ui.chartDays, ui.viewDay, titleSig(), ui.today].join('#');
+    var sig = [state.sessions.length, liveBucket(now, 30000), ui.chartDays, ui.viewDay, titleSig(), ui.today, ui.chartDays === 1 ? new Date(now).getHours() : 0].join('#');
     if (ui.sigs.totals === sig) return;
     ui.sigs.totals = sig;
 
@@ -654,13 +670,28 @@
       b.setAttribute('aria-pressed', String(Number(b.getAttribute('data-days')) === ui.chartDays));
     });
 
-    var series = L.dailySeries(state, ui.chartDays, now);
+    var hourly = ui.chartDays === 1;
+    var series = chartSeries(now);
     var top = niceMax(series.reduce(function (m, x) { return Math.max(m, x.ms); }, 0));
+    setText(el.chartTitle, hourly ? 'Study per hour \u00B7 ' + (ui.viewDay === L.dayStart(now) ? 'today' : L.formatDayShort(ui.viewDay)) : 'Study per day');
+    var nowHour = new Date(now).getHours();
     var today = L.dayStart(now);
     el.chart.className = 'chart days-' + ui.chartDays;
     var keep = document.activeElement && el.chart.contains(document.activeElement) ? document.activeElement.getAttribute('data-ts') : null;
     el.chart.replaceChildren.apply(el.chart, series.map(function (x, i) {
       var label = '';
+      if (hourly) {
+        if (x.hour % 3 === 0) label = String(x.hour);
+        var isNow = ui.viewDay === today && x.hour === nowHour;
+        return h('button', {
+          type: 'button', class: 'col' + (x.ms ? '' : ' zero') + (isNow ? ' is-today' : ''),
+          'data-ts': String(x.ts), 'data-i': String(i),
+          'aria-label': hourRange(x.hour) + ': ' + L.formatDuration(x.ms)
+        }, [
+          h('span', { class: 'col-plot' }, [h('span', { class: 'col-bar', style: 'height:' + (x.ms ? Math.max(2, Math.min(100, (x.ms / top) * 100)) : 0).toFixed(2) + '%' })]),
+          h('span', { class: 'col-x', 'aria-hidden': 'true', text: label })
+        ]);
+      }
       if (ui.chartDays === 7) label = L.formatWeekday(x.ts);
       else if ((series.length - 1 - i) % 5 === 0) label = String(new Date(x.ts).getDate());
       var pct = Math.min(100, (x.ms / top) * 100);
@@ -701,12 +732,21 @@
     }) : [h('tr', null, [h('td', { colspan: '3', class: 'empty', text: 'Nothing studied yet.' })])]);
   }
 
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function hourRange(hr) { return pad2(hr) + ':00\u2013' + pad2((hr + 1) % 24) + ':00'; }
+
+  function chartSeries(now) {
+    return ui.chartDays === 1 ? L.hourlySeries(state, ui.viewDay, now) : L.dailySeries(state, ui.chartDays, now);
+  }
+
   function showTip(col) {
     var ts = Number(col.getAttribute('data-ts'));
-    var series = L.dailySeries(state, ui.chartDays, Date.now());
+    var series = chartSeries(Date.now());
     var x = series[Number(col.getAttribute('data-i'))];
     if (!x || x.ts !== ts) return;
-    el.chartTip.replaceChildren(
+    if (ui.chartDays === 1) {
+      el.chartTip.replaceChildren(h('strong', { text: hourRange(x.hour) }), document.createTextNode(L.formatDuration(x.ms)));
+    } else el.chartTip.replaceChildren(
       h('strong', { text: L.formatDayShort(ts) }),
       document.createTextNode(L.formatDuration(x.ms) + ' \u00B7 ' + L.plural(x.pomodoros, 'pomodoro'))
     );
@@ -736,32 +776,35 @@
     renderDay(now);
     renderTotals(now);
     renderPlan(now);
+    renderCareer(now);
   }
 
   /* ---------------- views: Pomodoro | My study plan ---------------- */
 
   var view = null;
   var tabs = Array.prototype.slice.call(document.querySelectorAll('.view-tab'));
-  function currentView() { return location.hash === '#plan' ? 'plan' : 'pomodoro'; }
+  function currentView() { return location.hash === '#plan' ? 'plan' : location.hash === '#exams' ? 'exams' : 'pomodoro'; }
   function applyView() {
     var v = currentView();
     if (v === view) return;
     view = v;
     el.pomodoroView.hidden = v !== 'pomodoro';
     el.planView.hidden = v !== 'plan';
+    el.examsView.hidden = v !== 'exams';
     tabs.forEach(function (a) {
       if (a.getAttribute('data-view') === v) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     });
-    setText(el.skipLink, v === 'plan' ? 'Skip to study plan' : 'Skip to tasks');
+    setText(el.skipLink, v === 'plan' ? 'Skip to study plan' : v === 'exams' ? 'Skip to my exams' : 'Skip to tasks');
     ui.sigs.plan = null;
+    ui.sigs.career = null;
     ui.sigs.tasks = null;
     renderAll();
   }
   window.addEventListener('hashchange', applyView);
   el.skipLink.addEventListener('click', function (e) {
     e.preventDefault();
-    (view === 'plan' ? el.planHeading : document.getElementById('tasks')).focus();
+    (view === 'plan' ? el.planHeading : view === 'exams' ? el.examsHeading : document.getElementById('tasks')).focus();
   });
 
   /* ---------------- render: study plan ---------------- */
@@ -786,6 +829,7 @@
     if (ui.sigs.plan === sig) return;
     ui.sigs.plan = sig;
     if (!el.planDate.value) el.planDate.value = todayKey;
+    renderMemo();
     renderExams(now);
     renderLog();
     renderIntervals();
@@ -793,6 +837,261 @@
     renderCalendar(now);
     renderDayDialog(now);
   }
+
+
+  /* ---------------- memo (post-it) ---------------- */
+
+  function renderMemo() {
+    if (document.activeElement === el.memoText || ui.memoTimer) return; // never overwrite while typing
+    if (el.memoText.value !== state.plan.memo) el.memoText.value = state.plan.memo;
+  }
+  function saveMemo() {
+    clearTimeout(ui.memoTimer);
+    ui.memoTimer = null;
+    var text = el.memoText.value;
+    mutate(function (s) { return L.setMemo(s, text); });
+    setText(el.memoSaved, 'Saved');
+    clearTimeout(ui.memoSavedTimer);
+    ui.memoSavedTimer = setTimeout(function () { setText(el.memoSaved, ''); }, 2000);
+  }
+  el.memoText.addEventListener('input', function () {
+    clearTimeout(ui.memoTimer);
+    setText(el.memoSaved, '');
+    ui.memoTimer = setTimeout(saveMemo, 500);
+  });
+  el.memoText.addEventListener('blur', function () { if (ui.memoTimer) saveMemo(); });
+
+  /* ---------------- my exams: programme and grades ---------------- */
+
+  var STATUS_ICON = { todo: '', studying: '', passed: '\u2713 ' };
+
+  function daysLeftText(n) {
+    if (n == null) return '';
+    if (n === 0) return 'today';
+    if (n > 0) return n === 1 ? 'in 1 day' : 'in ' + n + ' days';
+    return n === -1 ? '1 day ago' : -n + ' days ago';
+  }
+
+  function cfuText(n) { return n == null ? '\u2013' : String(n); }
+
+  function renderCareer(now) {
+    if (view !== 'exams') return;
+    var todayKey = L.dayKey(now);
+    var sig = JSON.stringify([state.career, todayKey, ui.courseEditId, ui.gradeEditId]);
+    if (ui.sigs.career === sig) return;
+    ui.sigs.career = sig;
+
+    var list = L.courseList(state, now);
+    var open = list.filter(function (c) { return c.status !== 'passed'; });
+    var openCfu = open.reduce(function (t, c) { return t + (c.cfu || 0); }, 0);
+    el.courseSum.replaceChildren(
+      h('span', { class: 'sum-pill' }, [L.plural(open.length, 'exam') + ' to take']),
+      openCfu ? h('span', { class: 'sum-pill' }, [openCfu + ' CFU to go']) : null,
+      h('span', { class: 'sum-pill passed' }, [(list.length - open.length) + ' passed'])
+    );
+    el.courseEmpty.hidden = list.length > 0;
+    el.courseBody.replaceChildren.apply(el.courseBody, list.map(function (c) {
+      var soon = c.status !== 'passed' && c.daysLeft != null && c.daysLeft >= 0 && c.daysLeft <= 14;
+      var statusCell = h('span', { class: 'status-pill ' + c.status }, [
+        STATUS_ICON[c.status] ? h('span', { 'aria-hidden': 'true', text: STATUS_ICON[c.status] }) : null,
+        h('span', { class: 'status-label', text: c.statusLabel }),
+        c.grade ? h('strong', { class: 'status-grade', text: ' \u00B7 ' + L.shortGrade(c.grade) }) : null
+      ]);
+      return h('tr', { 'data-id': c.id, class: (ui.courseEditId === c.id ? 'editing ' : '') + 'st-' + c.status }, [
+        h('td', { class: 'course-cell' }, [
+          h('span', { class: 'course-name', text: c.name }),
+          c.programme ? h('span', { class: 'course-prog', text: c.programme }) : null,
+          h('span', { class: 'course-mobile-meta' }, [
+            (c.cfu != null ? c.cfu + ' CFU' : 'CFU not set') + (c.date ? ' \u00B7 ' + L.formatKeyShort(c.date) : '') +
+            (c.date && c.status !== 'passed' ? ' \u00B7 ' + daysLeftText(c.daysLeft) : '')
+          ]),
+          h('span', { class: 'status-mobile' }, [statusCell.cloneNode(true)])
+        ]),
+        h('td', { class: 'num cfu-cell', text: cfuText(c.cfu) }),
+        h('td', { class: 'date-cell' }, c.date ? [
+          h('span', { class: 'course-date', text: L.formatKeyShort(c.date) }),
+          c.status !== 'passed' ? h('span', { class: 'days-left' + (soon ? ' soon' : '') + (c.daysLeft < 0 ? ' past' : ''), text: daysLeftText(c.daysLeft) }) : null
+        ] : [h('span', { class: 'muted', text: 'No date' })]),
+        h('td', { class: 'status-cell' }, [statusCell]),
+        h('td', { class: 'actions' }, [
+          h('button', { type: 'button', class: 'icon-btn edit-course', 'aria-label': 'Edit ' + c.name, title: 'Edit', html: ICON_EDIT }),
+          h('button', { type: 'button', class: 'icon-btn delete-course', 'aria-label': 'Delete ' + c.name, title: 'Delete', html: ICON_TRASH })
+        ])
+      ]);
+    }));
+
+    // suggestions for the grade form: exams in the programme without a grade yet
+    el.courseSuggestions.replaceChildren.apply(el.courseSuggestions, list.filter(function (c) { return !c.grade; }).map(function (c) {
+      return h('option', { value: c.name });
+    }));
+
+    var grades = L.gradeList(state);
+    var st = L.gradeStats(state);
+    setText(el.gradeCount, st.exams ? L.plural(st.exams, 'exam') + ' \u00B7 ' + st.cfu + ' CFU' : '');
+    setText(el.gsWeighted, L.formatAverage(st.weighted));
+    setText(el.gsArith, L.formatAverage(st.arithmetic));
+    setText(el.gsCfu, String(st.cfu));
+    setText(el.gsExams, String(st.exams));
+    setText(el.gsBase, st.base110 == null ? '\u2013' : (Math.round(st.base110 * 10) / 10).toFixed(1));
+    el.gradeEmpty.hidden = grades.length > 0;
+    el.gradeBody.replaceChildren.apply(el.gradeBody, grades.map(function (g) {
+      return h('tr', { 'data-id': g.id, class: ui.gradeEditId === g.id ? 'editing' : null }, [
+        h('td', { class: 'course-cell' }, [
+          h('span', { class: 'course-name', text: g.name }),
+          h('span', { class: 'course-mobile-meta', text: g.cfu + ' CFU' + (g.date ? ' \u00B7 ' + L.formatKeyShort(g.date) : '') })
+        ]),
+        h('td', { class: 'date-cell', text: g.date ? L.formatKeyShort(g.date) : '\u2013' }),
+        h('td', { class: 'num cfu-cell', text: String(g.cfu) }),
+        h('td', { class: 'num' }, [h('span', {
+          class: 'grade-badge' + (g.pass ? ' pass' : g.honours ? ' honours' : g.grade >= 27 ? ' high' : ''),
+          text: L.shortGrade(g), title: L.formatGrade(g), 'aria-label': L.formatGrade(g)
+        })]),
+        h('td', { class: 'actions' }, [
+          h('button', { type: 'button', class: 'icon-btn edit-grade', 'aria-label': 'Edit grade for ' + g.name, title: 'Edit', html: ICON_EDIT }),
+          h('button', { type: 'button', class: 'icon-btn delete-grade', 'aria-label': 'Delete grade for ' + g.name, title: 'Delete', html: ICON_TRASH })
+        ])
+      ]);
+    }));
+  }
+
+  function fieldError(input, msgEl, msg) {
+    input.setAttribute('aria-invalid', 'true');
+    setText(msgEl, msg);
+    input.focus();
+  }
+  function clearErrors(form, msgEl) {
+    Array.prototype.forEach.call(form.querySelectorAll('[aria-invalid]'), function (i) { i.removeAttribute('aria-invalid'); });
+    setText(msgEl, '');
+  }
+  [['courseForm', 'courseMsg'], ['gradeForm', 'gradeMsg']].forEach(function (p) {
+    el[p[0]].addEventListener('input', function (e) {
+      if (e.target.getAttribute('aria-invalid')) { e.target.removeAttribute('aria-invalid'); setText(el[p[1]], ''); }
+    });
+  });
+
+  function resetCourseForm() {
+    ui.courseEditId = null;
+    el.courseForm.reset();
+    el.courseStatus.value = 'todo';
+    setText(el.courseSubmit, 'Add exam');
+    el.courseCancel.hidden = true;
+    clearErrors(el.courseForm, el.courseMsg);
+    ui.sigs.career = null;
+  }
+  function resetGradeForm() {
+    ui.gradeEditId = null;
+    el.gradeForm.reset();
+    setText(el.gradeSubmit, 'Add grade');
+    el.gradeCancel.hidden = true;
+    clearErrors(el.gradeForm, el.gradeMsg);
+    ui.sigs.career = null;
+  }
+
+  el.courseForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    clearErrors(el.courseForm, el.courseMsg);
+    var f = { name: el.courseName.value, cfu: el.courseCfu.value, date: el.courseDate.value, status: el.courseStatus.value, programme: el.courseProg.value };
+    if (!f.name.trim()) return fieldError(el.courseName, el.courseMsg, 'Write the name of the exam.');
+    if (f.cfu !== '' && !L.cleanCfu(f.cfu)) return fieldError(el.courseCfu, el.courseMsg, 'CFU must be a number from 0.5 to 60.');
+    if (f.date && !L.isDateKey(f.date)) return fieldError(el.courseDate, el.courseMsg, 'Choose a real date, or leave it empty.');
+    var editing = ui.courseEditId;
+    var ok = mutate(function (s, now) { return editing ? L.courseUpdate(s, editing, f) : L.courseAdd(s, f, now); });
+    if (!ok) return;
+    announce((editing ? 'Saved ' : 'Added ') + f.name.trim() + '.');
+    resetCourseForm();
+    renderAll();
+    el.courseName.focus();
+  });
+  el.courseCancel.addEventListener('click', function () { resetCourseForm(); renderAll(); el.courseName.focus(); });
+
+  el.courseBody.addEventListener('click', function (e) {
+    var tr = e.target.closest('tr[data-id]');
+    if (!tr) return;
+    var id = tr.getAttribute('data-id');
+    var c = L.findCourse(state, id);
+    if (!c) return;
+    if (e.target.closest('.edit-course')) {
+      ui.courseEditId = id;
+      el.courseName.value = c.name;
+      el.courseCfu.value = c.cfu == null ? '' : String(c.cfu);
+      el.courseDate.value = c.date;
+      el.courseStatus.value = L.gradeFor(state, c.name) ? 'passed' : c.status;
+      el.courseProg.value = c.programme;
+      setText(el.courseSubmit, 'Save changes');
+      el.courseCancel.hidden = false;
+      clearErrors(el.courseForm, el.courseMsg);
+      renderAll();
+      var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.courseForm.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+      el.courseName.focus({ preventScroll: true });
+    } else if (e.target.closest('.delete-course')) {
+      if (ui.courseEditId === id) resetCourseForm();
+      mutate(function (s) { return L.courseDelete(s, id); });
+      toast('Deleted ' + quote(c.name) + '.', function () {
+        mutate(function (s) { return L.courseRestore(s, id); });
+        announce(c.name + ' restored.');
+      });
+      el.courseName.focus();
+    }
+  });
+
+  // picking an exam from the programme fills in its CFU
+  el.gradeName.addEventListener('change', function () {
+    var list = L.courseList(state, Date.now());
+    var name = el.gradeName.value.trim().toLowerCase();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].name.toLowerCase() === name && list[i].cfu && !el.gradeCfu.value) { el.gradeCfu.value = String(list[i].cfu); break; }
+    }
+  });
+
+  el.gradeForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    clearErrors(el.gradeForm, el.gradeMsg);
+    var f = { name: el.gradeName.value, grade: el.gradeValue.value, cfu: el.gradeCfu.value, date: el.gradeDate.value };
+    if (!f.name.trim()) return fieldError(el.gradeName, el.gradeMsg, 'Write the name of the exam.');
+    if (!L.parseGrade(f.grade)) return fieldError(el.gradeValue, el.gradeMsg, 'Write a grade from 18 to 30, 30L for cum laude, or Pass.');
+    if (!L.cleanCfu(f.cfu)) return fieldError(el.gradeCfu, el.gradeMsg, 'Add the CFU (0.5 to 60): they are needed for the weighted average.');
+    if (f.date && !L.isDateKey(f.date)) return fieldError(el.gradeDate, el.gradeMsg, 'Choose a real date, or leave it empty.');
+    var editing = ui.gradeEditId;
+    var ok = mutate(function (s, now) { return editing ? L.gradeUpdate(s, editing, f) : L.gradeAdd(s, f, now); });
+    if (!ok) return;
+    var stt = L.gradeStats(state);
+    announce((editing ? 'Saved. ' : 'Grade added. ') + 'Weighted average ' + L.formatAverage(stt.weighted) + ', arithmetic average ' + L.formatAverage(stt.arithmetic) + '.');
+    resetGradeForm();
+    renderAll();
+    el.gradeName.focus();
+  });
+  el.gradeCancel.addEventListener('click', function () { resetGradeForm(); renderAll(); el.gradeName.focus(); });
+
+  el.gradeBody.addEventListener('click', function (e) {
+    var tr = e.target.closest('tr[data-id]');
+    if (!tr) return;
+    var id = tr.getAttribute('data-id');
+    var g = L.findGrade(state, id);
+    if (!g) return;
+    if (e.target.closest('.edit-grade')) {
+      ui.gradeEditId = id;
+      el.gradeName.value = g.name;
+      el.gradeValue.value = L.shortGrade(g);
+      el.gradeCfu.value = String(g.cfu);
+      el.gradeDate.value = g.date;
+      setText(el.gradeSubmit, 'Save changes');
+      el.gradeCancel.hidden = false;
+      clearErrors(el.gradeForm, el.gradeMsg);
+      renderAll();
+      var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.gradeForm.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+      el.gradeName.focus({ preventScroll: true });
+    } else if (e.target.closest('.delete-grade')) {
+      if (ui.gradeEditId === id) resetGradeForm();
+      mutate(function (s) { return L.gradeDelete(s, id); });
+      toast('Deleted the grade for ' + quote(g.name) + '.', function () {
+        mutate(function (s) { return L.gradeRestore(s, id); });
+        announce('Grade for ' + g.name + ' restored.');
+      });
+      el.gradeName.focus();
+    }
+  });
 
   /* ---------------- day pop-up ---------------- */
 
@@ -1562,6 +1861,7 @@
       if (e.key === 'Enter') { e.preventDefault(); el.startBtn.click(); }
     });
   });
+  el.cdBreakBtn.addEventListener('click', function () { takeBreak(L.suggestedBreak(state)); });
   el.newCdBtn.addEventListener('click', function () {
     mutate(function (s) { s.settings.timerKind = 'countdown'; return L.dismissFinished(s); });
     el.startBtn.focus();
@@ -1630,7 +1930,7 @@
     announce('Pomodoro started: ' + minutes + ' minutes.');
   });
   el.breakBtn.addEventListener('click', function () {
-    var kind = L.suggestedBreak(state, Date.now());
+    var kind = L.suggestedBreak(state);
     mutate(function (s, now) { return L.answerBreak(s, now); });
     announce((kind === 'long' ? '20' : '10') + ' minute break started.');
   });
@@ -1664,6 +1964,7 @@
   el.chart.addEventListener('click', function (e) {
     var col = e.target.closest('.col');
     if (!col) return;
+    if (ui.chartDays === 1) { showTip(col); return; }
     setDay(Number(col.getAttribute('data-ts')));
     var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     el.todayCard.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
