@@ -1,8 +1,8 @@
 /* sw.js — keeps Study Buddies working offline once it has been opened from a website. */
-var CACHE = 'study-buddies-v10';
+var CACHE = 'study-buddies-v11';
 var FILES = [
   './', './index.html', './style.css', './logic.js', './figures.js', './app.js', './manifest.webmanifest',
-  './icons/squirrel-180.png', './icons/squirrel-192.png', './icons/squirrel-512.png', './icons/squirrel-maskable-512.png'
+  './icons/buddies-180.png', './icons/buddies-192.png', './icons/buddies-512.png', './icons/buddies-maskable-512.png'
 ];
 
 self.addEventListener('install', function (e) {
