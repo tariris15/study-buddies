@@ -43,7 +43,7 @@
       cycle: { rounds: 0, lastStudyAt: null },   // timers finished since the last long break
       settings: { sound: true, character: 'both', autoBreaks: true, timerKind: 'pomodoro', countdownMin: 300 },
       plan: { entries: [], intervals: DEFAULT_INTERVALS.slice(), exams: [], memo: '' },
-      career: { courses: [], grades: [] }
+      career: { courses: [], grades: [], schedule: [] }
     };
   }
 
@@ -126,6 +126,20 @@
             status: COURSE_STATUSES.indexOf(c.status) >= 0 ? c.status : 'todo',
             programme: typeof c.programme === 'string' ? c.programme.slice(0, PROGRAMME_MAX) : '',
             createdAt: num(c.createdAt, 0), deleted: !!c.deleted
+          };
+        });
+      }
+      if (Array.isArray(raw.career.schedule)) {
+        s.career.schedule = raw.career.schedule.filter(function (x) {
+          return x && typeof x.id === 'string' && typeof x.name === 'string' && x.name.trim() && isDateKey(x.date);
+        }).map(function (x) {
+          return {
+            id: x.id, name: x.name.slice(0, 80), date: x.date, time: cleanTime(x.time),
+            kind: SCHED_KINDS.indexOf(x.kind) >= 0 ? x.kind : 'written',
+            bookBy: isDateKey(x.bookBy) ? x.bookBy : '',
+            status: SCHED_STATUSES.indexOf(x.status) >= 0 ? x.status : 'planned',
+            notes: typeof x.notes === 'string' ? x.notes.slice(0, NOTES_MAX) : '',
+            createdAt: num(x.createdAt, 0), deleted: !!x.deleted
           };
         });
       }
@@ -1324,6 +1338,118 @@
     };
   }
 
+  /* ---- exam schedule: the dates (sessions) you plan to sit, with bookings ---- */
+
+  var SCHED_KINDS = ['written', 'oral', 'both', 'other'];
+  var SCHED_KIND_LABELS = { written: 'Written', oral: 'Oral', both: 'Written + oral', other: 'Other' };
+  var SCHED_STATUSES = ['planned', 'booked', 'done', 'skipped'];
+  var SCHED_STATUS_LABELS = { planned: 'Planned', booked: 'Booked', done: 'Done', skipped: 'Skipped' };
+  var NOTES_MAX = 200;
+
+  function cleanTime(t) {
+    var m = String(t == null ? '' : t).trim().match(/^(\d{1,2})[:.](\d{2})$/);
+    if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return '';
+    return (m[1].length === 1 ? '0' : '') + m[1] + ':' + m[2];
+  }
+
+  function findSession(s, id) {
+    for (var i = 0; i < s.career.schedule.length; i++) if (s.career.schedule[i].id === id) return s.career.schedule[i];
+    return null;
+  }
+
+  function applySessionFields(x, f) {
+    if (f.time !== undefined) x.time = cleanTime(f.time);
+    if (f.kind !== undefined && SCHED_KINDS.indexOf(f.kind) >= 0) x.kind = f.kind;
+    if (f.bookBy !== undefined) x.bookBy = isDateKey(f.bookBy) ? f.bookBy : '';
+    if (f.status !== undefined && SCHED_STATUSES.indexOf(f.status) >= 0) x.status = f.status;
+    if (f.notes !== undefined) x.notes = String(f.notes || '').replace(/\s+/g, ' ').trim().slice(0, NOTES_MAX);
+  }
+
+  function scheduleAdd(s, f, now) {
+    var name = cleanTitle(f.name).slice(0, 80);
+    if (!name || !isDateKey(f.date)) return null;
+    var x = { id: newId(s, 's'), name: name, date: f.date, time: '', kind: 'written', bookBy: '', status: 'planned',
+      notes: '', createdAt: now, deleted: false };
+    applySessionFields(x, f);
+    s.career.schedule.push(x);
+    return x;
+  }
+
+  function scheduleUpdate(s, id, f) {
+    var x = findSession(s, id);
+    if (!x || x.deleted) return false;
+    if (f.name !== undefined) {
+      var name = cleanTitle(f.name).slice(0, 80);
+      if (!name) return false;
+      x.name = name;
+    }
+    if (f.date !== undefined) {
+      if (!isDateKey(f.date)) return false;
+      x.date = f.date;
+    }
+    applySessionFields(x, f);
+    return true;
+  }
+
+  function scheduleSetStatus(s, id, status) {
+    var x = findSession(s, id);
+    if (!x || x.deleted || SCHED_STATUSES.indexOf(status) < 0 || x.status === status) return false;
+    x.status = status;
+    return true;
+  }
+
+  function scheduleDelete(s, id) {
+    var x = findSession(s, id);
+    if (!x || x.deleted) return false;
+    s.career.schedule = s.career.schedule.filter(function (y) { return !y.deleted; });
+    x.deleted = true;
+    return true;
+  }
+
+  function scheduleRestore(s, id) {
+    var x = findSession(s, id);
+    if (!x || !x.deleted) return false;
+    x.deleted = false;
+    return true;
+  }
+
+  // filter: 'upcoming' (today and later, soonest first), 'past' (most recent first) or 'all' (by date).
+  function scheduleList(s, now, filter) {
+    var today = dayKey(now);
+    var list = s.career.schedule.filter(function (x) { return !x.deleted; }).map(function (x) {
+      return {
+        id: x.id, name: x.name, date: x.date, time: x.time, kind: x.kind, kindLabel: SCHED_KIND_LABELS[x.kind],
+        bookBy: x.bookBy, status: x.status, statusLabel: SCHED_STATUS_LABELS[x.status], notes: x.notes,
+        daysLeft: daysBetween(today, x.date), bookDaysLeft: x.bookBy ? daysBetween(today, x.bookBy) : null,
+        past: x.date < today, createdAt: x.createdAt
+      };
+    });
+    if (filter === 'upcoming') list = list.filter(function (x) { return !x.past; });
+    if (filter === 'past') list = list.filter(function (x) { return x.past; });
+    list.sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+      if (a.time !== b.time) return a.time < b.time ? -1 : 1;
+      return a.createdAt - b.createdAt;
+    });
+    if (filter === 'past') list.reverse();
+    return list;
+  }
+
+  // Counts for the header, the next exam and how many still need booking.
+  function scheduleSummary(s, now) {
+    var all = scheduleList(s, now, 'all');
+    var upcoming = all.filter(function (x) { return !x.past; });
+    var active = upcoming.filter(function (x) { return x.status === 'planned' || x.status === 'booked'; });
+    return {
+      total: all.length,
+      upcoming: upcoming.length,
+      past: all.length - upcoming.length,
+      booked: active.filter(function (x) { return x.status === 'booked'; }).length,
+      toBook: active.filter(function (x) { return x.status === 'planned' && x.bookBy && x.bookDaysLeft >= 0; }).length,
+      next: active[0] || null
+    };
+  }
+
   function formatAverage(n) {
     if (n == null) return '\u2013';
     return (Math.round(n * 100) / 100).toFixed(2);
@@ -1440,6 +1566,18 @@
       courseAdd(s, { name: g[0], cfu: g[1], status: 'passed' }, now - (10 - i) * MINUTE);
       gradeAdd(s, { name: g[0], cfu: g[1], grade: g[2], date: addDaysKey(todayKey, g[3]) }, now - (10 - i) * MINUTE);
     });
+    [
+      ['French oral', 6, '10:30', 'oral', -6, 'booked', 'Room B2, bring the two set books'],
+      ['Biology', 24, '09:00', 'written', 10, 'booked', 'Main hall, 2 hours'],
+      ['Biology', 31, '', 'oral', 0, 'planned', 'Only if the written test is passed'],
+      ['Maths', 47, '14:00', 'written', 5, 'planned', 'Calculator allowed'],
+      ['Maths', 75, '14:00', 'written', 40, 'planned', 'Second date, if needed'],
+      ['Organic chemistry', 62, '', 'both', 30, 'planned', ''],
+      ['Statistics', -30, '09:30', 'written', 0, 'done', '']
+    ].forEach(function (r, i) {
+      scheduleAdd(s, { name: r[0], date: addDaysKey(todayKey, r[1]), time: r[2], kind: r[3],
+        bookBy: r[4] > 0 ? addDaysKey(todayKey, r[4]) : r[4] < 0 ? addDaysKey(todayKey, r[4]) : '', status: r[5], notes: r[6] }, now + i);
+    });
     s.plan.memo = 'Hospital internship: 11 Jan \u2013 5 Feb, Mon\u2013Fri 8:00\u201314:00\nLab placement: 3 \u2013 14 May\nSend the internship form by 20 Dec';
     return s;
   }
@@ -1472,6 +1610,9 @@
     findExam: findExam, examAdd: examAdd, examUpdate: examUpdate, examDelete: examDelete, examRestore: examRestore,
     setMemo: setMemo, MEMO_MAX: MEMO_MAX, COURSE_STATUSES: COURSE_STATUSES, STATUS_LABELS: STATUS_LABELS, cleanCfu: cleanCfu,
     parseGrade: parseGrade, formatGrade: formatGrade, shortGrade: shortGrade, findCourse: findCourse, findGrade: findGrade,
+    scheduleAdd: scheduleAdd, scheduleUpdate: scheduleUpdate, scheduleSetStatus: scheduleSetStatus, scheduleDelete: scheduleDelete,
+    scheduleRestore: scheduleRestore, scheduleList: scheduleList, scheduleSummary: scheduleSummary, findSession: findSession, cleanTime: cleanTime,
+    SCHED_KINDS: SCHED_KINDS, SCHED_KIND_LABELS: SCHED_KIND_LABELS, SCHED_STATUSES: SCHED_STATUSES, SCHED_STATUS_LABELS: SCHED_STATUS_LABELS,
     courseAdd: courseAdd, passedWithoutGrade: passedWithoutGrade, setCourseGrade: setCourseGrade, courseUpdate: courseUpdate, courseDelete: courseDelete, courseRestore: courseRestore, courseList: courseList,
     gradeAdd: gradeAdd, gradeUpdate: gradeUpdate, gradeDelete: gradeDelete, gradeRestore: gradeRestore, gradeList: gradeList,
     gradeStats: gradeStats, formatAverage: formatAverage, gradeFor: gradeFor, hourlySeries: hourlySeries,

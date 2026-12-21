@@ -964,3 +964,118 @@ i.dot-exam { background: var(--scene); box-shadow: 0 0 0 1.5px var(--lamp); }
   .course-table .status-cell { display: none; }
   .status-mobile { display: block; }
 }
+
+/* ---------- exam schedule ---------- */
+.sum-pill.booked { background: color-mix(in srgb, var(--lamp) 40%, var(--card)); color: var(--text); }
+.sum-pill.warn { background: color-mix(in srgb, var(--accent) 16%, var(--card)); color: var(--text); }
+.sched-next {
+  display: flex; align-items: center; gap: 16px; justify-content: space-between; margin-top: 14px;
+  padding: 14px 18px; border-radius: 18px; background: var(--scene); color: var(--scene-ink);
+}
+.next-main { display: grid; gap: 2px; min-width: 0; }
+.next-label { font-size: .75rem; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; color: var(--lamp); }
+.next-name { font-size: 1.35rem; font-weight: 800; overflow-wrap: anywhere; line-height: 1.2; }
+.next-meta { font-size: .9rem; opacity: .9; }
+.next-count { display: grid; justify-items: center; flex: none; min-width: 84px; padding: 8px 12px; border-radius: 14px; background: rgba(255, 255, 255, .1); }
+.next-count strong { font-size: 2rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: var(--lamp); }
+.next-count strong.word { font-size: 1.3rem; padding: 6px 0; }
+.next-count span { font-size: .78rem; font-weight: 700; }
+
+.sched-form {
+  display: grid; gap: 10px 12px; margin-top: 14px; align-items: end;
+  grid-template-columns: minmax(0, 1.5fr) minmax(150px, 1fr) minmax(110px, .8fr) minmax(130px, 1fr);
+  grid-template-areas: "name date time kind" "notes book status actions";
+}
+.s-name { grid-area: name; } .s-date { grid-area: date; } .s-time { grid-area: time; } .s-kind { grid-area: kind; }
+.s-book { grid-area: book; } .s-status { grid-area: status; } .s-notes { grid-area: notes; } .s-actions { grid-area: actions; }
+.sched-form input[type="date"] { width: 100%; }
+
+.sched-bar { display: flex; justify-content: flex-start; margin: 4px 0 6px; }
+.seg-count { font-size: .78rem; opacity: .75; margin-left: 2px; }
+.seg-count:empty { display: none; }
+.sched-scroll { max-height: none; overflow: visible; }
+.sched-table { font-size: .95rem; border-collapse: separate; border-spacing: 0; }
+.sched-table th { position: static; padding: 10px; text-transform: uppercase; letter-spacing: .05em; font-size: .72rem; border-bottom: 2px solid var(--line); }
+.sched-table td { padding: 10px; vertical-align: middle; border-bottom: 0; }
+.sched-table .month-row th {
+  padding: 18px 10px 6px; border-bottom: 0; font-size: .78rem; font-weight: 800; color: var(--accent); text-align: left;
+}
+.sched-table tbody tr.month-row:first-child th { padding-top: 8px; }
+.sched-table tr.alt td { background: color-mix(in srgb, var(--soft) 55%, var(--card)); }
+.sched-table tr.sched-row:hover td { background: var(--soft); }
+.sched-table tr.editing td { background: color-mix(in srgb, var(--lamp) 22%, var(--card)); }
+.sched-table tr.sched-row td:first-child { border-radius: 14px 0 0 14px; }
+.sched-table tr.sched-row td:last-child { border-radius: 0 14px 14px 0; }
+.sched-when { white-space: nowrap; width: 1%; }
+.sched-when > * { vertical-align: middle; }
+.date-block {
+  display: inline-grid; justify-items: center; min-width: 58px; padding: 5px 8px 6px; border-radius: 14px; line-height: 1.1;
+  background: var(--card); border: 1.5px solid var(--line); box-shadow: 0 1px 2px rgba(0, 0, 0, .05);
+}
+.date-block .wd { font-size: .68rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
+.date-block .dn { font-size: 1.45rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.date-block .mo { font-size: .72rem; font-weight: 700; color: var(--muted); }
+.date-block.soon { border-color: var(--accent); }
+.when-side { display: inline-grid; gap: 2px; margin-left: 10px; min-width: 76px; }
+.sched-time { font-weight: 700; font-variant-numeric: tabular-nums; }
+.when-side .days-left { margin-top: 0; }
+.sched-exam { min-width: 180px; }
+.kind-tag {
+  display: inline-block; margin-top: 4px; padding: 2px 9px; border-radius: 999px; font-size: .76rem; font-weight: 700;
+  background: var(--soft); color: var(--text); border: 1px solid var(--line);
+}
+.kind-tag.kind-oral { background: color-mix(in srgb, #3B7BBF 16%, var(--card)); }
+.kind-tag.kind-both { background: color-mix(in srgb, #8A5CC2 16%, var(--card)); }
+.sched-notes { display: block; color: var(--muted); font-size: .86rem; margin-top: 4px; overflow-wrap: anywhere; }
+.sched-book { white-space: nowrap; }
+.sched-book .book-by { display: block; }
+.days-left.late { color: var(--accent); text-decoration: line-through; }
+.book-ok { font-weight: 700; color: var(--text); }
+.status-select {
+  -webkit-appearance: none; appearance: none; min-height: 44px; padding: 0 30px 0 14px; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: .85rem; font-weight: 700; color: var(--text); border: 1.5px solid var(--line);
+  background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23808a84' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 12px center / 11px 8px;
+}
+.status-select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.status-select.st-booked { background-color: color-mix(in srgb, var(--lamp) 45%, var(--card)); border-color: transparent; }
+.status-select.st-done { background-color: color-mix(in srgb, #2E8B57 22%, var(--card)); border-color: transparent; }
+.status-select.st-skipped { border-style: dashed; color: var(--muted); }
+.sched-row.st-skipped .course-name { text-decoration: line-through; color: var(--muted); }
+.sched-row.st-done .course-name { color: var(--muted); }
+.sched-row.is-past .date-block { opacity: .7; }
+.sched-table .actions { white-space: nowrap; text-align: right; width: 1%; }
+
+@media (max-width: 900px) {
+  .sched-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "name name" "date time" "kind status" "book book" "notes notes" "actions actions"; }
+}
+@media (max-width: 600px) {
+  .sched-table thead { display: none; }
+  .sched-table, .sched-table tbody { display: block; }
+  .sched-table tr.month-row { display: block; }
+  .sched-table tr.month-row th { display: block; }
+  .sched-table tr.sched-row {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; align-items: start;
+    grid-template-areas: "when exam actions" "when book book" "when status status";
+    border-radius: 16px; padding: 10px 8px;
+  }
+  .sched-table tr.sched-row td { display: block; padding: 0; background: none; border-radius: 0; }
+  .sched-table tr.alt { background: color-mix(in srgb, var(--soft) 55%, var(--card)); }
+  .sched-table tr.editing { background: color-mix(in srgb, var(--lamp) 22%, var(--card)); }
+  .sched-table tr.sched-row:hover td, .sched-table tr.alt td, .sched-table tr.editing td { background: none; }
+  .sched-when { grid-area: when; width: auto; }
+  .sched-when .when-side { display: grid; margin: 6px 0 0; min-width: 0; justify-items: center; text-align: center; }
+  .sched-when .date-block { display: grid; }
+  .sched-exam { grid-area: exam; min-width: 0; }
+  .sched-book { grid-area: book; margin-top: 6px; white-space: normal; font-size: .88rem; }
+  .sched-book .book-by { display: inline; margin-right: 6px; }
+  .sched-status { grid-area: status; margin-top: 8px; }
+  .sched-table .actions { grid-area: actions; width: auto; }
+  .sched-next { padding: 12px 14px; }
+  .next-name { font-size: 1.15rem; }
+  .next-count { min-width: 70px; }
+}
+@media (max-width: 400px) {
+  .sched-form { grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "date" "time" "kind" "status" "book" "notes" "actions"; }
+}
+.sched-bar .seg-toggle button { min-width: 52px; }
+@media (max-width: 600px) { .sched-table .sched-book.quiet { display: none; } }

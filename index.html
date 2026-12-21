@@ -410,6 +410,84 @@
       <p class="empty" id="courseEmpty">No exams yet. Add the first exam you want to take.</p>
     </section>
 
+    <section class="card schedule-card" aria-labelledby="schedTitle">
+      <div class="card-head">
+        <div>
+          <h2 id="schedTitle">Exam schedule</h2>
+          <p class="card-sub">Plan your exam dates: written and oral sessions, bookings and what comes next.</p>
+        </div>
+        <div class="course-sum" id="schedSum"></div>
+      </div>
+
+      <div class="sched-next" id="schedNext" hidden></div>
+
+      <form class="sched-form" id="schedForm" autocomplete="off" novalidate>
+        <label class="field s-name">
+          <span>Exam</span>
+          <input type="text" id="schedName" list="schedSuggestions" placeholder="e.g. Biology" maxlength="80">
+        </label>
+        <label class="field s-date">
+          <span>Date</span>
+          <input type="date" id="schedDate" min="1970-01-01" max="9999-12-31">
+        </label>
+        <label class="field s-time">
+          <span>Time <span class="opt">(optional)</span></span>
+          <input type="time" id="schedTime">
+        </label>
+        <label class="field s-kind">
+          <span>Type</span>
+          <select id="schedKind">
+            <option value="written">Written</option>
+            <option value="oral">Oral</option>
+            <option value="both">Written + oral</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+        <label class="field s-book">
+          <span>Book by <span class="opt">(optional)</span></span>
+          <input type="date" id="schedBookBy" min="1970-01-01" max="9999-12-31">
+        </label>
+        <label class="field s-status">
+          <span>Status</span>
+          <select id="schedStatus">
+            <option value="planned">Planned</option>
+            <option value="booked">Booked</option>
+            <option value="done">Done</option>
+            <option value="skipped">Skipped</option>
+          </select>
+        </label>
+        <label class="field s-notes">
+          <span>Notes <span class="opt">(room, teacher, what to bring)</span></span>
+          <input type="text" id="schedNotes" maxlength="200" placeholder="e.g. Room B2, bring ID card">
+        </label>
+        <div class="c-actions s-actions">
+          <button type="submit" class="btn primary" id="schedSubmit">Add date</button>
+          <button type="button" class="btn ghost" id="schedCancel" hidden>Cancel</button>
+        </div>
+      </form>
+      <p class="field-msg" id="schedMsg" aria-live="polite"></p>
+      <datalist id="schedSuggestions"></datalist>
+
+      <div class="sched-bar">
+        <div class="seg-toggle" role="group" aria-label="Show exam dates">
+          <button type="button" data-filter="upcoming" aria-pressed="true">Upcoming <span class="seg-count" id="schedCountUp"></span></button>
+          <button type="button" data-filter="past" aria-pressed="false">Past <span class="seg-count" id="schedCountPast"></span></button>
+          <button type="button" data-filter="all" aria-pressed="false">All</button>
+        </div>
+      </div>
+
+      <div class="table-scroll sched-scroll">
+        <table class="sched-table">
+          <thead><tr>
+            <th scope="col">Date</th><th scope="col">Exam</th><th scope="col">Booking</th><th scope="col">Status</th>
+            <th scope="col"><span class="sr-only">Actions</span></th>
+          </tr></thead>
+          <tbody id="schedBody"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="schedEmpty">No exam dates yet. Add the first date you plan to sit.</p>
+    </section>
+
     <details class="folder" id="gradesFolder" open>
       <summary class="folder-tab">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="currentColor"/></svg>

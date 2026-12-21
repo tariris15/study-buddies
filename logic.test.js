@@ -577,3 +577,42 @@ test('a grade written on a passed exam counts in the averages', () => {
   assert.deepEqual(L.parseGrade('28/30'), { grade: 28, honours: false, pass: false });
   assert.deepEqual(L.parseGrade('30 e lode/30'), { grade: 30, honours: true, pass: false });
 });
+
+test('exam schedule: dates, booking deadlines, filters and status', () => {
+  const s = L.createState();
+  const today = L.dayKey(T0);
+  assert.equal(L.scheduleAdd(s, { name: 'Maths', date: '' }, T0), null, 'a date is needed');
+  assert.equal(L.scheduleAdd(s, { name: ' ', date: today }, T0), null, 'a name is needed');
+  const a = L.scheduleAdd(s, { name: 'Maths', date: L.addDaysKey(today, 20), time: '9.30', kind: 'written', bookBy: L.addDaysKey(today, 5) }, T0);
+  assert.equal(a.time, '09:30');
+  assert.equal(a.status, 'planned');
+  const b = L.scheduleAdd(s, { name: 'Maths', date: L.addDaysKey(today, 20), time: '08:00', kind: 'oral', status: 'booked' }, T0 + 1);
+  const c = L.scheduleAdd(s, { name: 'Physics', date: L.addDaysKey(today, -10), status: 'done' }, T0 + 2);
+  L.scheduleAdd(s, { name: 'Logic', date: L.addDaysKey(today, 3), time: '25:00', kind: 'nope' }, T0 + 3);
+  const up = L.scheduleList(s, T0, 'upcoming');
+  assert.deepEqual(up.map(x => x.name + ' ' + x.time), ['Logic ', 'Maths 08:00', 'Maths 09:30']);
+  assert.equal(up[0].kind, 'written');
+  assert.equal(up[2].daysLeft, 20);
+  assert.equal(up[2].bookDaysLeft, 5);
+  assert.deepEqual(L.scheduleList(s, T0, 'past').map(x => x.id), [c.id]);
+  assert.equal(L.scheduleList(s, T0, 'all').length, 4);
+  let sum = L.scheduleSummary(s, T0);
+  assert.equal(sum.upcoming, 3);
+  assert.equal(sum.past, 1);
+  assert.equal(sum.booked, 1);
+  assert.equal(sum.toBook, 1);
+  assert.equal(sum.next.name, 'Logic');
+  assert.ok(L.scheduleSetStatus(s, a.id, 'booked'));
+  assert.equal(L.scheduleSetStatus(s, a.id, 'booked'), false);
+  assert.equal(L.scheduleSummary(s, T0).toBook, 0);
+  assert.ok(L.scheduleUpdate(s, b.id, { date: L.addDaysKey(today, 1), notes: '  Room   4 ' }));
+  assert.equal(L.findSession(s, b.id).notes, 'Room 4');
+  assert.equal(L.scheduleUpdate(s, b.id, { date: 'x' }), false);
+  assert.ok(L.scheduleDelete(s, b.id));
+  assert.equal(L.scheduleList(s, T0, 'all').length, 3);
+  assert.ok(L.scheduleRestore(s, b.id));
+  // survives a save and reload
+  const r = L.parse(L.serialize(s));
+  assert.equal(L.scheduleList(r, T0, 'all').length, 4);
+  assert.equal(L.findSession(r, b.id).notes, 'Room 4');
+});

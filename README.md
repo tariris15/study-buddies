@@ -9,7 +9,7 @@ A Pomodoro study app with a chipmunk and a little T-Rex who study with you, plus
 - Two timer types: **Pomodoro** rounds, or a **Countdown** for a whole study session (for example 5 hours) that you can pause, resume or finish early. Countdown time is added to your total study time.
 - **Breaks**: with *Auto breaks* on, a 10 minute break starts when a pomodoro or countdown ends, and a 20 minute break after every 4th one. Turn it off to start breaks only yourself (10 or 20 minutes, at any time).
 - The current time is shown next to the timer. *Total study time* has a **Day** chart (study per hour) besides 7 and 30 days.
-- **My exams**: a table of the exams you want to take (programme, CFU, date, status) and a *My grades* folder with your grades, arithmetic and weighted (by CFU) average and graduation base out of 110. An exam marked as *Passed* gets a Grade field: the grade goes into *My grades* and counts in the averages.
+- **My exams**: a table of the exams you want to take (programme, CFU, date, status) and a *My grades* folder with your grades, arithmetic and weighted (by CFU) average and graduation base out of 110. An exam marked as *Passed* gets a Grade field: the grade goes into *My grades* and counts in the averages. The *Exam schedule* table plans your exam dates (written or oral, time, booking deadline, notes), grouped by month, with the next exam and how many dates still need booking; mark each date Planned, Booked, Done or Skipped.
 - **My study plan** ends with a post-it for your internship dates.
 
 Run the logic tests with `node --test`.

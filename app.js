@@ -51,6 +51,8 @@
     choice: null,          // { taskId, minutes } chosen by the user
     cdChoice: null,        // countdown length in minutes chosen by the user
     courseEditId: null,
+    schedEditId: null,
+    schedFilter: 'upcoming',
     gradeEditId: null,
     memoTimer: null,
     clockKey: '',
@@ -92,7 +94,9 @@
    'courseForm', 'courseName', 'courseCfu', 'courseDate', 'courseStatus', 'courseProg', 'courseSubmit', 'courseCancel',
    'courseMsg', 'courseBody', 'courseEmpty', 'courseSum', 'gradesFolder', 'gradeCount', 'gsWeighted', 'gsArith', 'gsCfu',
    'gsExams', 'gsBase', 'gradeForm', 'gradeName', 'gradeValue', 'gradeCfu', 'gradeDate', 'gradeSubmit', 'gradeCancel',
-   'gradeMsg', 'courseSuggestions', 'gradeBody', 'gradeEmpty', 'courseGrade', 'courseGradeField', 'gradeMissing', 'missingList'
+   'gradeMsg', 'courseSuggestions', 'gradeBody', 'gradeEmpty', 'courseGrade', 'courseGradeField', 'gradeMissing', 'missingList',
+   'schedSum', 'schedNext', 'schedForm', 'schedName', 'schedDate', 'schedTime', 'schedKind', 'schedBookBy', 'schedStatus', 'schedNotes',
+   'schedSubmit', 'schedCancel', 'schedMsg', 'schedSuggestions', 'schedCountUp', 'schedCountPast', 'schedBody', 'schedEmpty'
   ].forEach(function (id) { el[id] = $(id); });
 
   var ICON_EDIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -877,7 +881,7 @@
   function renderCareer(now) {
     if (view !== 'exams') return;
     var todayKey = L.dayKey(now);
-    var sig = JSON.stringify([state.career, todayKey, ui.courseEditId, ui.gradeEditId]);
+    var sig = JSON.stringify([state.career, todayKey, ui.courseEditId, ui.gradeEditId, ui.schedEditId, ui.schedFilter]);
     if (ui.sigs.career === sig) return;
     ui.sigs.career = sig;
 
@@ -926,6 +930,8 @@
       return h('option', { value: c.name });
     }));
 
+    renderSchedule(now, list);
+
     var missing = L.passedWithoutGrade(state);
     el.gradeMissing.hidden = !missing.length;
     el.missingList.replaceChildren.apply(el.missingList, missing.map(function (c) {
@@ -961,6 +967,121 @@
     }));
   }
 
+  /* ---- exam schedule ---- */
+
+  function keyDate(key) { return new Date(L.keyToTs(key)); }
+  function keyPart(key, opts) { return keyDate(key).toLocaleDateString('en-GB', opts); }
+
+  function untilText(n) {
+    if (n === 0) return 'Today';
+    if (n === 1) return 'Tomorrow';
+    if (n > 1) return 'in ' + n + ' days';
+    return n === -1 ? 'Yesterday' : -n + ' days ago';
+  }
+
+  function bookingCell(x) {
+    if (x.status === 'done' || x.status === 'skipped') return [h('span', { class: 'muted', text: '\u2013' })];
+    if (x.status === 'booked') {
+      return [h('span', { class: 'book-ok', text: '\u2713 Booked' })];
+    }
+    if (!x.bookBy) return [h('span', { class: 'muted', text: 'No deadline' })];
+    var d = x.bookDaysLeft;
+    var line = d < 0 ? 'Booking closed' : d === 0 ? 'Last day to book' : d === 1 ? '1 day left to book' : d + ' days left to book';
+    return [
+      h('span', { class: 'book-by', text: 'Book by ' + L.formatKeyShort(x.bookBy) }),
+      h('span', { class: 'days-left' + (d < 0 ? ' late' : d <= 7 ? ' soon' : ''), text: line })
+    ];
+  }
+
+  function renderSchedule(now, courses) {
+    var sum = L.scheduleSummary(state, now);
+    el.schedSum.replaceChildren(
+      h('span', { class: 'sum-pill' }, [sum.upcoming + ' upcoming']),
+      sum.booked ? h('span', { class: 'sum-pill booked' }, [sum.booked + ' booked']) : null,
+      sum.toBook ? h('span', { class: 'sum-pill warn' }, [L.plural(sum.toBook, 'date') + ' to book']) : null
+    );
+    setText(el.schedCountUp, sum.upcoming ? String(sum.upcoming) : '');
+    setText(el.schedCountPast, sum.past ? String(sum.past) : '');
+    Array.prototype.forEach.call(document.querySelectorAll('.sched-bar [data-filter]'), function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-filter') === ui.schedFilter));
+    });
+
+    var nx = sum.next;
+    el.schedNext.hidden = !nx;
+    if (nx) {
+      el.schedNext.replaceChildren(
+        h('div', { class: 'next-main' }, [
+          h('span', { class: 'next-label', text: 'Next exam' }),
+          h('strong', { class: 'next-name', text: nx.name }),
+          h('span', { class: 'next-meta', text: nx.kindLabel + ' \u00B7 ' + L.formatDayLong(L.keyToTs(nx.date)) + (nx.time ? ' \u00B7 ' + nx.time : '') })
+        ]),
+        h('div', { class: 'next-count' }, nx.daysLeft > 1 ? [
+          h('strong', { text: String(nx.daysLeft) }), h('span', { text: 'days to go' })
+        ] : [h('strong', { class: 'word', text: nx.daysLeft === 0 ? 'Today' : 'Tomorrow' })])
+      );
+    }
+
+    // suggestions: exams still to take, and names already in the schedule
+    var names = [];
+    courses.forEach(function (c) { if (c.status !== 'passed') names.push(c.name); });
+    L.scheduleList(state, now, 'all').forEach(function (x) { names.push(x.name); });
+    var seen = {};
+    el.schedSuggestions.replaceChildren.apply(el.schedSuggestions, names.filter(function (n) {
+      var k = n.toLowerCase();
+      if (seen[k]) return false;
+      seen[k] = true;
+      return true;
+    }).map(function (n) { return h('option', { value: n }); }));
+
+    var list = L.scheduleList(state, now, ui.schedFilter);
+    el.schedEmpty.hidden = list.length > 0;
+    setText(el.schedEmpty, sum.total === 0 ? 'No exam dates yet. Add the first date you plan to sit.'
+      : ui.schedFilter === 'past' ? 'No past exam dates.' : 'No upcoming exam dates. Add the next one above.');
+    var rows = [], month = '', alt = false;
+    list.forEach(function (x) {
+      var m = x.date.slice(0, 7);
+      if (m !== month) {
+        month = m;
+        alt = false;
+        rows.push(h('tr', { class: 'month-row' }, [h('th', { colspan: '5', scope: 'colgroup', text: keyPart(x.date, { month: 'long', year: 'numeric' }) })]));
+      }
+      var active = x.status === 'planned' || x.status === 'booked';
+      var soon = active && x.daysLeft >= 0 && x.daysLeft <= 7;
+      var when = L.formatDayLong(L.keyToTs(x.date)) + (x.time ? ', ' + x.time : '');
+      rows.push(h('tr', { 'data-id': x.id, class: 'sched-row st-' + x.status + (alt ? ' alt' : '') + (x.past ? ' is-past' : '') + (ui.schedEditId === x.id ? ' editing' : '') }, [
+        h('td', { class: 'sched-when' }, [
+          h('span', { class: 'date-block' + (soon ? ' soon' : ''), 'aria-label': when }, [
+            h('span', { class: 'wd', 'aria-hidden': 'true', text: keyPart(x.date, { weekday: 'short' }) }),
+            h('span', { class: 'dn', 'aria-hidden': 'true', text: String(keyDate(x.date).getDate()) }),
+            h('span', { class: 'mo', 'aria-hidden': 'true', text: keyPart(x.date, { month: 'short' }) })
+          ]),
+          h('span', { class: 'when-side' }, [
+            x.time ? h('span', { class: 'sched-time', text: x.time }) : null,
+            h('span', { class: 'days-left' + (soon ? ' soon' : ''), text: untilText(x.daysLeft) })
+          ])
+        ]),
+        h('td', { class: 'sched-exam' }, [
+          h('span', { class: 'course-name', text: x.name }),
+          h('span', { class: 'kind-tag kind-' + x.kind, text: x.kindLabel }),
+          x.notes ? h('span', { class: 'sched-notes', text: x.notes }) : null
+        ]),
+        h('td', { class: 'sched-book' + (x.status !== 'planned' || !x.bookBy ? ' quiet' : '') }, bookingCell(x)),
+        h('td', { class: 'sched-status' }, [
+          h('select', { class: 'status-select st-' + x.status, 'data-id': x.id, 'aria-label': 'Status of ' + x.name + ', ' + when },
+            L.SCHED_STATUSES.map(function (st) {
+              return h('option', { value: st, selected: st === x.status, text: L.SCHED_STATUS_LABELS[st] });
+            }))
+        ]),
+        h('td', { class: 'actions' }, [
+          h('button', { type: 'button', class: 'icon-btn edit-sched', 'aria-label': 'Edit ' + x.name + ', ' + when, title: 'Edit', html: ICON_EDIT }),
+          h('button', { type: 'button', class: 'icon-btn delete-sched', 'aria-label': 'Delete ' + x.name + ', ' + when, title: 'Delete', html: ICON_TRASH })
+        ])
+      ]));
+      alt = !alt;
+    });
+    el.schedBody.replaceChildren.apply(el.schedBody, rows);
+  }
+
   function fieldError(input, msgEl, msg) {
     input.setAttribute('aria-invalid', 'true');
     setText(msgEl, msg);
@@ -970,7 +1091,7 @@
     Array.prototype.forEach.call(form.querySelectorAll('[aria-invalid]'), function (i) { i.removeAttribute('aria-invalid'); });
     setText(msgEl, '');
   }
-  [['courseForm', 'courseMsg'], ['gradeForm', 'gradeMsg']].forEach(function (p) {
+  [['courseForm', 'courseMsg'], ['gradeForm', 'gradeMsg'], ['schedForm', 'schedMsg']].forEach(function (p) {
     el[p[0]].addEventListener('input', function (e) {
       if (e.target.getAttribute('aria-invalid')) { e.target.removeAttribute('aria-invalid'); setText(el[p[1]], ''); }
     });
@@ -1066,6 +1187,93 @@
         announce(c.name + ' restored.');
       });
       el.courseName.focus();
+    }
+  });
+
+  /* exam schedule: add, edit, change status, delete */
+  function resetSchedForm() {
+    ui.schedEditId = null;
+    el.schedForm.reset();
+    el.schedKind.value = 'written';
+    el.schedStatus.value = 'planned';
+    setText(el.schedSubmit, 'Add date');
+    el.schedCancel.hidden = true;
+    clearErrors(el.schedForm, el.schedMsg);
+    ui.sigs.career = null;
+  }
+
+  el.schedForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    clearErrors(el.schedForm, el.schedMsg);
+    var f = { name: el.schedName.value, date: el.schedDate.value, time: el.schedTime.value, kind: el.schedKind.value,
+      bookBy: el.schedBookBy.value, status: el.schedStatus.value, notes: el.schedNotes.value };
+    if (!f.name.trim()) return fieldError(el.schedName, el.schedMsg, 'Write the name of the exam.');
+    if (!L.isDateKey(f.date)) return fieldError(el.schedDate, el.schedMsg, 'Choose the date of the exam.');
+    if (f.time && !L.cleanTime(f.time)) return fieldError(el.schedTime, el.schedMsg, 'Write the time as hh:mm, or leave it empty.');
+    if (f.bookBy && !L.isDateKey(f.bookBy)) return fieldError(el.schedBookBy, el.schedMsg, 'Choose a real date, or leave it empty.');
+    if (f.bookBy && f.bookBy > f.date) return fieldError(el.schedBookBy, el.schedMsg, 'The booking deadline should be on or before the exam date.');
+    var editing = ui.schedEditId;
+    var ok = mutate(function (s, now) { return editing ? L.scheduleUpdate(s, editing, f) : L.scheduleAdd(s, f, now); });
+    if (!ok) return;
+    // show the new date where it is listed
+    var past = f.date < L.dayKey(Date.now());
+    if (ui.schedFilter !== 'all' && (ui.schedFilter === 'past') !== past) ui.schedFilter = past ? 'past' : 'upcoming';
+    announce((editing ? 'Saved ' : 'Added ') + f.name.trim() + ' on ' + L.formatDayLong(L.keyToTs(f.date)) + '.');
+    resetSchedForm();
+    renderAll();
+    el.schedName.focus();
+  });
+  el.schedCancel.addEventListener('click', function () { resetSchedForm(); renderAll(); el.schedName.focus(); });
+
+  document.querySelector('.sched-bar').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-filter]');
+    if (!b) return;
+    ui.schedFilter = b.getAttribute('data-filter');
+    ui.sigs.career = null;
+    renderAll();
+  });
+
+  el.schedBody.addEventListener('change', function (e) {
+    var sel = e.target.closest('.status-select');
+    if (!sel) return;
+    var id = sel.getAttribute('data-id'), st = sel.value;
+    var x = L.findSession(state, id);
+    mutate(function (s) { return L.scheduleSetStatus(s, id, st); });
+    if (x) announce(x.name + ': ' + L.SCHED_STATUS_LABELS[st] + '.');
+    var again = el.schedBody.querySelector('.status-select[data-id="' + id + '"]');
+    if (again) again.focus();
+  });
+
+  el.schedBody.addEventListener('click', function (e) {
+    var tr = e.target.closest('tr[data-id]');
+    if (!tr) return;
+    var id = tr.getAttribute('data-id');
+    var x = L.findSession(state, id);
+    if (!x) return;
+    if (e.target.closest('.edit-sched')) {
+      ui.schedEditId = id;
+      el.schedName.value = x.name;
+      el.schedDate.value = x.date;
+      el.schedTime.value = x.time;
+      el.schedKind.value = x.kind;
+      el.schedBookBy.value = x.bookBy;
+      el.schedStatus.value = x.status;
+      el.schedNotes.value = x.notes;
+      setText(el.schedSubmit, 'Save changes');
+      el.schedCancel.hidden = false;
+      clearErrors(el.schedForm, el.schedMsg);
+      renderAll();
+      var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.schedForm.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+      el.schedName.focus({ preventScroll: true });
+    } else if (e.target.closest('.delete-sched')) {
+      if (ui.schedEditId === id) resetSchedForm();
+      mutate(function (s) { return L.scheduleDelete(s, id); });
+      toast('Deleted ' + quote(x.name) + ', ' + L.formatKeyShort(x.date) + '.', function () {
+        mutate(function (s) { return L.scheduleRestore(s, id); });
+        announce(x.name + ' restored.');
+      });
+      el.schedName.focus();
     }
   });
 
