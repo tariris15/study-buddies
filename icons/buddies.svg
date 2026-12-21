@@ -10,6 +10,15 @@
   <!-- body -->
   <ellipse cx="248" cy="350" rx="96" ry="106" fill="#D9793A"/>
   <ellipse cx="222" cy="362" rx="58" ry="80" fill="#F6E3C4"/>
+  <!-- doctor's coat -->
+  <path d="M160 300 C 150 360, 156 420, 176 444 L 322 444 C 346 410, 348 340, 326 290 C 306 252, 262 240, 230 248 C 196 256, 168 272, 160 300 Z" fill="#F5F7FA"/>
+  <path d="M206 286 L 236 286 L 228 444 L 214 444 Z" fill="#CFE0EE"/>
+  <path d="M196 280 L 214 288 L 222 360 Z M246 280 L 230 288 L 222 360 Z" fill="#DCE3EA"/>
+  <path d="M222 360 L 214 444 M222 360 L 230 444" stroke="#C5CED8" stroke-width="3"/>
+  <rect x="274" y="398" width="38" height="28" rx="5" fill="#E6EBF0" stroke="#C5CED8" stroke-width="3"/>
+  <rect x="285" y="382" width="7" height="24" rx="3" fill="#3B6FB6"/>
+  <rect x="297" y="386" width="7" height="20" rx="3" fill="#E0605A"/>
+  <circle cx="228" cy="396" r="4" fill="#C5CED8"/><circle cx="228" cy="420" r="4" fill="#C5CED8"/>
   <!-- feet -->
   <ellipse cx="208" cy="448" rx="40" ry="18" fill="#C8642A"/>
   <ellipse cx="292" cy="448" rx="40" ry="18" fill="#C8642A"/>
@@ -29,21 +38,18 @@
   <rect x="108" y="255" width="12" height="14" rx="3" fill="#fff" stroke="#E5D6C0" stroke-width="2"/>
   <path d="M112 244 L112 252 C 116 260, 126 260, 132 252" fill="none" stroke="#4A2A1A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
   <ellipse cx="108" cy="236" rx="13" ry="10" fill="#4A2A1A"/>
-  <!-- acorn -->
-  <ellipse cx="160" cy="342" rx="30" ry="36" fill="#B07A3E"/>
-  <ellipse cx="152" cy="334" rx="8" ry="14" fill="#C99558"/>
-  <path d="M124 322 C 126 296, 194 296, 196 322 C 180 314, 140 314, 124 322 Z" fill="#6E4527"/>
-  <rect x="155" y="284" width="8" height="18" rx="4" fill="#6E4527"/>
+  <!-- stethoscope round the neck, its chest piece held in the paws, ear tubes on the other side -->
+  <path d="M170 332 C 176 318, 180 306, 186 298 C 214 320, 252 312, 268 284 C 282 302, 280 326, 266 342" fill="none" stroke="#2B3A55" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M266 340 C 262 352, 254 358, 252 370 M266 340 C 272 352, 280 358, 282 370" fill="none" stroke="#B8C0CA" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="252" cy="373" r="6.5" fill="#2B3A55"/><circle cx="282" cy="373" r="6.5" fill="#2B3A55"/>
+  <ellipse cx="146" cy="334" rx="22" ry="18" fill="#F5F7FA" stroke="#C5CED8" stroke-width="3"/>
+  <ellipse cx="194" cy="342" rx="22" ry="18" fill="#F5F7FA" stroke="#C5CED8" stroke-width="3"/>
+  <circle cx="166" cy="342" r="24" fill="#8C96A3"/>
+  <circle cx="166" cy="342" r="17" fill="#DCE2E8"/>
+  <circle cx="160" cy="336" r="5" fill="#fff" opacity=".9"/>
   <!-- paws -->
-  <ellipse cx="138" cy="340" rx="17" ry="14" fill="#C8642A"/>
-  <ellipse cx="184" cy="348" rx="17" ry="14" fill="#C8642A"/>
-  <!-- stethoscope: tube round the neck, ear tubes on one side, chest piece on the other -->
-  <path d="M196 336 C 186 320, 184 306, 186 298 C 214 320, 252 312, 268 284 C 290 314, 288 348, 266 366" fill="none" stroke="#2B3A55" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M196 334 C 192 346, 186 352, 184 362 M196 334 C 202 346, 210 352, 212 362" fill="none" stroke="#B8C0CA" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="184" cy="364" r="6.5" fill="#2B3A55"/><circle cx="212" cy="364" r="6.5" fill="#2B3A55"/>
-  <circle cx="262" cy="384" r="24" fill="#8C96A3"/>
-  <circle cx="262" cy="384" r="17" fill="#DCE2E8"/>
-  <circle cx="256" cy="378" r="5" fill="#fff" opacity=".9"/>
+  <ellipse cx="138" cy="344" rx="17" ry="14" fill="#C8642A"/>
+  <ellipse cx="192" cy="350" rx="17" ry="14" fill="#C8642A"/>
 </g>
   <g transform="translate(266 170) scale(1.16)">
   <!-- tail -->
@@ -66,10 +72,11 @@
   <path d="M69 120.3 L72.5 127.5 L76 121.6 Z M84 121.6 L87.5 127.5 L91 120.3 Z" fill="#fff" stroke="#DDE6DA" stroke-width=".6" stroke-linejoin="round"/>
   <path d="M62 116 Q80 128 98 116" fill="none" stroke="#2F5A3A" stroke-width="3" stroke-linecap="round"/>
   <!-- book -->
-  <path d="M40 142 L80 150 L120 142 L120 190 L80 197 L40 190 Z" fill="#7B3F6E"/>
+  <path d="M40 142 L80 150 L120 142 L120 190 L80 197 L40 190 Z" fill="#2F5D9E"/>
   <path d="M42 141 L80 148 L118 141" fill="none" stroke="#F7F0E0" stroke-width="3" stroke-linejoin="round"/>
-  <path d="M80 150 V197" stroke="#58294F" stroke-width="3"/>
-  <path d="M100 161 L102.5 167.6 L109.5 167.9 L104 172.3 L105.9 179.1 L100 175.2 L94.1 179.1 L96 172.3 L90.5 167.9 L97.5 167.6 Z" fill="#F6C85C"/>
+  <path d="M80 150 V197" stroke="#1F4272" stroke-width="3"/>
+  <path d="M93 164 L86 171 L93 178 M101 162 L97 180 M105 164 L112 171 L105 178" fill="none" stroke="#F6C85C" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M50 162 H70 M50 170 H66 M50 178 H70" stroke="#9FC0EA" stroke-width="2.6" stroke-linecap="round"/>
   <ellipse cx="44" cy="147" rx="6.5" ry="5.5" fill="#7CC48A"/><ellipse cx="116" cy="147" rx="6.5" ry="5.5" fill="#7CC48A"/>
 </g>
 </g>

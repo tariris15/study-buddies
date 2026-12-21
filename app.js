@@ -202,7 +202,7 @@
   function notify(text) {
     if (!state.settings.notify || !notifySupported() || Notification.permission !== 'granted') return;
     if (document.visibilityState === 'visible' && document.hasFocus()) return; // the app is in front: sound and screen are enough
-    var opts = { body: text, tag: 'study-buddies-timer', renotify: true, icon: 'icons/doctor-192.png', badge: 'icons/doctor-192.png' };
+    var opts = { body: text, tag: 'study-buddies-timer', renotify: true, icon: 'icons/team-192.png', badge: 'icons/team-192.png' };
     var plain = function () { try { new Notification('Study Buddies', opts); } catch (e) {} };
     if (navigator.serviceWorker && navigator.serviceWorker.controller) {
       navigator.serviceWorker.ready.then(function (reg) { return reg.showNotification('Study Buddies', opts); }).catch(plain);

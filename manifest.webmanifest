@@ -10,8 +10,8 @@
   "background_color": "#E3ECDF",
   "theme_color": "#23413A",
   "icons": [
-    { "src": "icons/doctor-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/doctor-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/doctor-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icons/team-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/team-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/team-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
